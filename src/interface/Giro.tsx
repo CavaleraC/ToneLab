@@ -21,12 +21,14 @@ interface Props {
   giro: number
   /** Visto por trás, o sentido do giro aparece trocado. */
   porTras?: boolean
+  /** Eixo do push-pull para fora: o botão aparece mais alto. */
+  puxado?: boolean
   cx: number
   cy: number
 }
 
 /** Knob em SVG: a mesma peça serve para a bancada e para a barra de baixo. */
-export function Giro({ id, nome, giro, porTras = false, cx, cy }: Props) {
+export function Giro({ id, nome, giro, porTras = false, puxado = false, cx, cy }: Props) {
   const girar = useLoja((s) => s.girar)
   const inicio = useRef<{ y: number; giro: number } | null>(null)
 
@@ -76,15 +78,18 @@ export function Giro({ id, nome, giro, porTras = false, cx, cy }: Props) {
           strokeWidth={i % 5 === 0 ? 2.5 : 1}
         />
       ))}
-      <circle r={32} className="fill-baquelite" />
-      <circle r={22} className="fill-none stroke-solda" />
-      <path
-        d="M0 -29V-12"
-        strokeWidth={4}
-        strokeLinecap="round"
-        className="stroke-marfim"
-        transform={`rotate(${angulo(giro)})`}
-      />
+      {puxado && <path d="M-32 -10V2A32 32 0 0 0 32 2V-10Z" className="fill-solda stroke-baquelite" strokeWidth={1.5} />}
+      <g transform={puxado ? 'translate(0 -10)' : undefined}>
+        <circle r={32} className="fill-baquelite" />
+        <circle r={22} className="fill-none stroke-solda" />
+        <path
+          d="M0 -29V-12"
+          strokeWidth={4}
+          strokeLinecap="round"
+          className="stroke-marfim"
+          transform={`rotate(${angulo(giro)})`}
+        />
+      </g>
     </g>
   )
 }

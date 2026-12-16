@@ -1,8 +1,10 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { catalogo } from '../catalogo/pecas.ts'
 import { projetoHsh } from '../modelos/projetos.ts'
-import { testar } from '../motor/testar.ts'
-import { adicionarPeca, ligar, moverPecas, podeLigar, religar, remover } from './editar.ts'
+import { pushPull } from '../modelos/chaves.ts'
+import { projetoPushPull } from '../modelos/projetos.ts'
+import { medirEntre, terminaisDe, testar } from '../motor/testar.ts'
+import { adicionarPeca, juntarPushPull, ligar, moverPecas, mudarPushPull, podeLigar, religar, remover } from './editar.ts'
 import { circuitoDe, gravarProjeto, lerProjeto, projetoVazio, type Projeto } from './esquema.ts'
 import { useLoja } from './loja.ts'
 import { testarPosicoes } from './objetivo.ts'
@@ -208,4 +210,78 @@ it('textos', () => {
   const { pecas } = projetoHsh()
   expect(nomeDoTerminal(pecas, 'ponte.b.menos')).toBe('Ponte, bobina 2 −')
   expect(nomeDoTerminal(pecas, 'chave.A1')).toBe('Chave A1')
+})
+
+describe('potenciômetro push-pull', () => {
+  it('é uma peça só, com os 3 pinos e os 6 da chave', () => {
+    const p = por(projetoVazio(), 'volume-push-pull')
+    expect(p.pecas).toHaveLength(1)
+    expect(terminaisDe(p.pecas[0]!).map((t) => t.split('.')[1])).toEqual(['1', '2', '3', 'A0', 'A1', 'A2', 'B0', 'B1', 'B2'])
+    expect(lerProjeto(gravarProjeto(p))).toEqual(p)
+  })
+
+  it('desmarcar tira a chave, os fios dela e a posição', () => {
+    const p = projetoPushPull()
+    const puxado = { ...p, estado: { ...p.estado, chaves: { volume: 2 } } }
+    const sem = mudarPushPull(puxado, 'volume', undefined)
+    expect(sem.fios).toHaveLength(p.fios.length - 2)
+    expect(sem.estado.chaves).toEqual({})
+    expect(lerProjeto(gravarProjeto(sem))).toEqual(sem)
+    expect(descrever(sem)).toEqual(descrever(p))
+  })
+
+  it('projeto antigo, com o push-pull à parte, abre e pode ser juntado sem mudar a ligação', () => {
+    const novo = projetoPushPull()
+    const { origem, ...contatos } = pushPull()
+    const solto = (t: string) => t.replace(/^volume\.([AB])/, 'split.$1')
+    const semChave = mudarPushPull(novo, 'volume', undefined)
+    const antigo = lerProjeto(
+      gravarProjeto({
+        ...semChave,
+        pecas: [...semChave.pecas, { tipo: 'chave', id: 'split', nome: 'Push-pull', formato: 'push-pull', origem, ...contatos }],
+        fios: novo.fios.map((f) => ({ ...f, de: solto(f.de), para: solto(f.para) })),
+        estado: { chaves: { split: 2 }, giros: {} },
+      }),
+    )
+    expect(descrever(antigo)[0]).toBe('Ponte (uma bobina)')
+    const junto = juntarPushPull(antigo, 'split', 'volume')
+    expect(junto.pecas).toEqual(novo.pecas)
+    expect(junto.fios).toEqual(novo.fios)
+    expect(junto.estado.chaves).toEqual({ volume: 2 })
+    expect(descrever(junto)).toEqual(descrever(antigo))
+  })
+})
+
+describe('ohmímetro', () => {
+  const p = projetoPushPull()
+  const c = circuitoDe(p)
+  const medir = (a: string, b: string, estado = {}) => medirEntre(c, estado, a, b)
+
+  it('no jack, lê o mesmo que o teste', () => {
+    for (const volume of [0, 0.4, 1]) {
+      const estado = { giros: { volume } }
+      expect(medir('jack.ponta', 'jack.manga', estado)).toBeCloseTo(testar(c, estado).leitura!, 6)
+    }
+  })
+
+  it('não depende da ordem das pontas, e o mesmo nó lê zero', () => {
+    expect(medir('ponte.a.mais', 'terra')).toBeCloseTo(medir('terra', 'ponte.a.mais')!, 6)
+    expect(medir('ponte.b.menos', 'jack.manga')).toBe(0)
+    expect(medir('tone.2', 'tone.2')).toBe(0)
+  })
+
+  it('segue a chave do push-pull e lê aberto onde não há caminho', () => {
+    expect(medir('volume.A0', 'volume.A1')).toBe(0)
+    expect(medir('volume.A0', 'volume.A2', { chaves: { volume: 2 } })).toBe(0)
+    expect(medir('volume.B0', 'volume.B1', { chaves: { volume: 2 } })).toBeNull()
+    const cap = por(projetoVazio(), 'capacitor')
+    expect(medirEntre(circuitoDe(cap), undefined, 'capacitor-1.a', 'capacitor-1.b')).toBeNull()
+  })
+
+  it('funciona sem jack, em um potenciômetro sozinho', () => {
+    const so = por(projetoVazio(), 'volume')
+    const { id } = so.pecas[0]!
+    expect(medirEntre(circuitoDe(so), undefined, `${id}.1`, `${id}.3`)).toBe(500e3)
+    expect(() => medirEntre(circuitoDe(so), undefined, `${id}.1`, 'nada')).toThrow('não existe')
+  })
 })

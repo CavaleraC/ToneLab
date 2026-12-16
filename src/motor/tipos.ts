@@ -25,6 +25,7 @@ export interface Valor {
  * | captador      | `<id>.<bobina>.mais` e `<id>.<bobina>.menos`         |
  * |               | com 2 condutores, só o primeiro `mais` e o último `menos` |
  * | potenciometro | `<id>.1` (anti-horário), `<id>.2` (cursor), `<id>.3` |
+ * |               | com push-pull, também os terminais da chave: `<id>.A0` |
  * | chave         | `<id>.<terminal>`                                    |
  * | capacitor     | `<id>.a` e `<id>.b`                                  |
  * | resistor      | `<id>.a` e `<id>.b`                                  |
@@ -52,6 +53,8 @@ export interface Captador {
   /** Origem da resistência. */
   origem: Origem
   marca?: string
+  /** Só muda o desenho. Ausente: deduzido das bobinas. */
+  formato?: 'p90'
   /** 2: bobinas em série por dentro, sem acesso à emenda. Não faz split. */
   condutores?: 2
   /** O sinal sai trocado em relação aos rótulos + e −. Não é o caso do RWRP, que já sai em fase. */
@@ -67,6 +70,13 @@ export interface Captador {
 
 export type CurvaPot = 'linear' | 'audio10'
 
+/** Contatos de uma chave, seja ela uma peça ou parte de um potenciômetro. */
+export interface Contatos {
+  terminais: string[]
+  /** Índice 0 = posição 1. Cada contato une dois terminais da própria chave. */
+  posicoes: { nome: string; contatos: [string, string][] }[]
+}
+
 export interface Potenciometro {
   tipo: 'potenciometro'
   id: string
@@ -78,21 +88,26 @@ export interface Potenciometro {
   /** Origem da resistência. */
   origem: Origem
   origemCurva: Origem
+  /**
+   * Chave acionada ao puxar o mesmo eixo. Posição 1 = abaixado, 2 = puxado.
+   * Não tem ligação elétrica com a resistência: só os fios as unem.
+   */
+  pushPull?: Contatos & { origem: Origem }
 }
 
-/** Serve para blade, toggle, push-pull e superswitch: muda só a tabela. */
-export interface Chave {
+/** Serve para blade, toggle e superswitch: muda só a tabela. */
+export interface Chave extends Contatos {
   tipo: 'chave'
   id: string
   nome: string
-  terminais: string[]
-  /** Só muda o desenho. Ausente: deduzido dos terminais. */
+  /** Só muda o desenho. Ausente: deduzido dos terminais. `push-pull` só em projetos antigos, sem o potenciômetro. */
   formato?: 'lamina' | 'toggle' | 'push-pull'
   /** De onde veio a tabela de contatos. */
   origem?: Origem
-  /** Índice 0 = posição 1. Cada contato une dois terminais da própria chave. */
-  posicoes: { nome: string; contatos: [string, string][] }[]
 }
+
+/** O que muda de posição: uma chave ou a parte push-pull de um potenciômetro. */
+export type Seletor = Contatos & { id: string; nome: string }
 
 export interface Capacitor {
   tipo: 'capacitor'
@@ -134,7 +149,7 @@ export interface Circuito {
 
 /** O que a pessoa mexe. Ausente: chave na posição 1, potenciômetro todo aberto. */
 export interface Estado {
-  /** Posição de cada chave, a partir de 1. */
+  /** Posição de cada chave ou push-pull, a partir de 1. */
   chaves?: Record<string, number>
   /** Giro de cada potenciômetro, de 0 (anti-horário) a 1 (horário). */
   giros?: Record<string, number>

@@ -1,6 +1,6 @@
 import type { ItemCatalogo } from '../catalogo/pecas.ts'
 import { terminaisDe } from '../motor/testar.ts'
-import type { Peca } from '../motor/tipos.ts'
+import type { Peca, Potenciometro } from '../motor/tipos.ts'
 import type { CorDeFio, Projeto } from './esquema.ts'
 
 /** Funções puras: recebem um projeto e devolvem outro, ou o mesmo se nada muda. */
@@ -108,3 +108,44 @@ export const pintarFio = (p: Projeto, id: string, cor: CorDeFio): Projeto => ({
   ...p,
   fios: p.fios.map((f) => (f.id === id ? { ...f, cor } : f)),
 })
+
+/** Põe ou tira a chave push-pull de um potenciômetro. Ao tirar, os fios dela saem junto. */
+export function mudarPushPull(p: Projeto, id: string, pushPull: Potenciometro['pushPull']): Projeto {
+  const atual = p.pecas.find((x) => x.id === id)
+  if (atual?.tipo !== 'potenciometro') return p
+  const { pushPull: _antes, ...resto } = atual
+  const nova: Peca = pushPull ? { ...resto, pushPull } : resto
+  const perdidos = terminaisDe(atual).filter((t) => !terminaisDe(nova).includes(t))
+  const semFios = { ...p, fios: p.fios.filter((f) => !perdidos.includes(f.de) && !perdidos.includes(f.para)) }
+  const { [id]: _, ...chaves } = p.estado.chaves
+  return {
+    ...trocarPeca(semFios, nova),
+    estado: { ...p.estado, chaves },
+    objetivo: !pushPull && p.objetivo?.chave === id ? null : p.objetivo,
+  }
+}
+
+/**
+ * Projetos antigos tinham o push-pull como peça à parte. Passa a chave, os fios e a
+ * posição dela para o potenciômetro. A ligação elétrica não muda.
+ */
+export function juntarPushPull(p: Projeto, idChave: string, idPot: string): Projeto {
+  const chave = p.pecas.find((x) => x.id === idChave)
+  const pot = p.pecas.find((x) => x.id === idPot)
+  if (chave?.tipo !== 'chave' || pot?.tipo !== 'potenciometro' || pot.pushPull) return p
+  const { terminais, posicoes } = chave
+  const origem = chave.origem ?? { selo: 'Aproximado' as const, fonte: 'Contatos do projeto antigo' }
+  const mover = (t: string) => (pecaDoTerminal(t) === idChave ? `${idPot}${t.slice(idChave.length)}` : t)
+  const { [idChave]: posicao, ...chaves } = p.estado.chaves
+  const { [idChave]: _, ...posicoesNaTela } = p.posicoes
+  return {
+    ...p,
+    pecas: p.pecas
+      .filter((x) => x.id !== idChave)
+      .map((x) => (x.id === idPot ? { ...pot, pushPull: { terminais, posicoes, origem } } : x)),
+    posicoes: posicoesNaTela,
+    fios: p.fios.map((f) => ({ ...f, de: mover(f.de), para: mover(f.para) })),
+    estado: { ...p.estado, chaves: posicao === undefined ? chaves : { ...chaves, [idPot]: posicao } },
+    objetivo: p.objetivo?.chave === idChave ? { ...p.objetivo, chave: idPot } : p.objetivo,
+  }
+}

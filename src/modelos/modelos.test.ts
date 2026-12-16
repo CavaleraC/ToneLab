@@ -64,7 +64,7 @@ describe('dois push-pulls', () => {
   it('as 10 combinações', () => {
     const p = projetoPushPull()
     expect(soa(p)).toEqual(ESPERADO['HSH com dois push-pulls'])
-    const puxados = { ...p, estado: { ...p.estado, chaves: { 'split-ponte': 2, 'split-braco': 2 } } }
+    const puxados = { ...p, estado: { ...p.estado, chaves: { volume: 2, tone: 2 } } }
     expect(soa(puxados)).toEqual([
       'Ponte (uma bobina)', 'Ponte (uma bobina) + Meio', 'Meio', 'Meio + Braço (uma bobina)', 'Braço (uma bobina)',
     ])

@@ -1,7 +1,8 @@
 import { useId, useState, type ReactNode } from 'react'
 import { terminaisDe } from '../motor/testar.ts'
-import type { Captador, Origem, Peca, Valor } from '../motor/tipos.ts'
-import { ligar, pintarFio, podeLigar, remover, trocarPeca } from '../projeto/editar.ts'
+import type { Captador, Chave, Origem, Peca, Valor } from '../motor/tipos.ts'
+import { juntarPushPull, ligar, mudarPushPull, pintarFio, podeLigar, remover, trocarPeca } from '../projeto/editar.ts'
+import { pushPull } from '../modelos/chaves.ts'
 import { CORES_DE_FIO } from '../projeto/esquema.ts'
 import { useLoja } from '../projeto/loja.ts'
 import { lerNumero, nomeDoTerminal } from '../projeto/textos.ts'
@@ -105,6 +106,7 @@ function PropriedadesDaPeca({ peca }: { peca: Peca }) {
           {peca.origem.selo}: {peca.origem.fonte}.
         </p>
       )}
+      {peca.tipo === 'chave' && peca.formato === 'push-pull' && <JuntarAoPotenciometro chave={peca} />}
       {(peca.tipo === 'potenciometro' || peca.tipo === 'resistor') && (
         <CampoNumero
           rotulo="Resistência (kΩ)"
@@ -154,6 +156,24 @@ function PropriedadesDaPeca({ peca }: { peca: Peca }) {
           </Campo>
         </>
       )}
+      {peca.tipo === 'potenciometro' && (
+        <div>
+          <label className="flex items-start gap-2">
+            <input
+              type="checkbox"
+              className="mt-0.5 accent-baquelite"
+              checked={!!peca.pushPull}
+              onChange={(e) => editar((p) => mudarPushPull(p, peca.id, e.target.checked ? pushPull() : undefined))}
+            />
+            Push-pull: puxar o eixo aciona uma chave de 6 pinos
+          </label>
+          {peca.pushPull && (
+            <p className="pt-0.5 text-xs opacity-80">
+              {peca.pushPull.origem.selo}: {peca.pushPull.origem.fonte}. Desmarcar solta os fios da chave.
+            </p>
+          )}
+        </div>
+      )}
       {peca.tipo === 'ponto' && (
         <label className="flex items-start gap-2">
           <input
@@ -167,6 +187,42 @@ function PropriedadesDaPeca({ peca }: { peca: Peca }) {
       )}
       <Ligacoes peca={peca} />
     </>
+  )
+}
+
+/** Só em projetos antigos, quando o push-pull era uma peça à parte. */
+function JuntarAoPotenciometro({ chave }: { chave: Chave }) {
+  const pecas = useLoja((s) => s.projeto.pecas)
+  const editar = useLoja((s) => s.editar)
+  const livres = pecas.filter((p) => p.tipo === 'potenciometro' && !p.pushPull)
+  return (
+    <Campo
+      rotulo="De qual potenciômetro é este push-pull?"
+      nota={
+        livres.length > 0
+          ? 'A chave e os fios passam para ele. A ligação não muda.'
+          : 'Coloque um volume ou tone na bancada primeiro.'
+      }
+    >
+      {(id) => (
+        <select
+          id={id}
+          className="campo"
+          value=""
+          disabled={livres.length === 0}
+          onChange={(e) => editar((p) => juntarPushPull(p, chave.id, e.target.value))}
+        >
+          <option value="" disabled>
+            Escolher…
+          </option>
+          {livres.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.nome}
+            </option>
+          ))}
+        </select>
+      )}
+    </Campo>
   )
 }
 

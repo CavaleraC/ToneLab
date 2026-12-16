@@ -1,12 +1,16 @@
-import { testar } from '../motor/testar.ts'
-import type { Chave, ResultadoTeste } from '../motor/tipos.ts'
+import { seletorDe, testar } from '../motor/testar.ts'
+import type { Peca, ResultadoTeste, Seletor } from '../motor/tipos.ts'
 import { circuitoDe, estadoValido, type Projeto } from './esquema.ts'
 import { contarAtivas } from './textos.ts'
 
-/** A primeira chave que não seja push-pull comanda a barra de posições e o objetivo. */
-export const chavePrincipal = (p: Pick<Projeto, 'pecas'>): Chave | undefined =>
-  p.pecas.find((x): x is Chave => x.tipo === 'chave' && x.formato !== 'push-pull') ??
-  p.pecas.find((x): x is Chave => x.tipo === 'chave')
+export const ehPushPull = (x: Peca): boolean =>
+  x.tipo === 'potenciometro' ? !!x.pushPull : x.tipo === 'chave' && x.formato === 'push-pull'
+
+/** A primeira chave que não seja push-pull comanda a barra de posições e o objetivo. Sem ela, o primeiro push-pull. */
+export function chavePrincipal(p: Pick<Projeto, 'pecas'>): Seletor | undefined {
+  const peca = p.pecas.find((x) => x.tipo === 'chave' && !ehPushPull(x)) ?? p.pecas.find(ehPushPull)
+  return peca && seletorDe(peca)
+}
 
 export interface LinhaPosicao {
   numero: number
@@ -26,7 +30,7 @@ export function testarPosicoes(p: Projeto): LinhaPosicao[] {
     ),
   )
   // O objetivo descreve a guitarra com os push-pulls abaixados.
-  const puxado = p.pecas.some((x) => x.tipo === 'chave' && x.id !== principal?.id && x.formato === 'push-pull' && (outras[x.id] ?? 1) !== 1)
+  const puxado = p.pecas.some((x) => ehPushPull(x) && x.id !== principal?.id && (outras[x.id] ?? 1) !== 1)
   return Array.from({ length: principal?.posicoes.length ?? 1 }, (_, i) => {
     const resultado = testar(circuito, { chaves: principal ? { ...outras, [principal.id]: i + 1 } : {}, giros })
     const desejado = principal && !puxado && p.objetivo?.chave === principal.id ? p.objetivo.linhas[i] : undefined

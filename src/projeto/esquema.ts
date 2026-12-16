@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { validarPecasEFios } from '../motor/testar.ts'
+import { seletorDe, validarPecasEFios } from '../motor/testar.ts'
 import { ErroDeCircuito, type Circuito, type Peca } from '../motor/tipos.ts'
 
 export const CORES_DE_FIO = ['vermelho', 'preto', 'branco', 'verde', 'azul', 'amarelo', 'cinza'] as const
@@ -17,6 +17,7 @@ const captador = z.object({
   bobinas: z.array(z.object({ ...base, resistencia: positivo })).min(1),
   origem,
   marca: z.string().optional(),
+  formato: z.literal('p90').optional(),
   condutores: z.literal(2).optional(),
   polaridadeInvertida: z.boolean().optional(),
   indutancia: valor.optional(),
@@ -24,6 +25,13 @@ const captador = z.object({
   cores: z.record(z.string(), z.enum(CORES_DE_FIO)).optional(),
   observacao: z.string().optional(),
 })
+
+const contatos = {
+  terminais: z.array(z.string()),
+  posicoes: z
+    .array(z.object({ nome: z.string(), contatos: z.array(z.tuple([z.string(), z.string()])) }))
+    .min(1),
+}
 
 const peca: z.ZodType<Peca> = z.discriminatedUnion('tipo', [
   captador,
@@ -35,16 +43,14 @@ const peca: z.ZodType<Peca> = z.discriminatedUnion('tipo', [
     funcao: z.enum(['volume', 'tone', 'outro']),
     origem,
     origemCurva: origem,
+    pushPull: z.object({ ...contatos, origem }).optional(),
   }),
   z.object({
     tipo: z.literal('chave'),
     ...base,
-    terminais: z.array(z.string()),
+    ...contatos,
     formato: z.enum(['lamina', 'toggle', 'push-pull']).optional(),
     origem: origem.optional(),
-    posicoes: z
-      .array(z.object({ nome: z.string(), contatos: z.array(z.tuple([z.string(), z.string()])) }))
-      .min(1),
   }),
   z.object({ tipo: z.literal('capacitor'), ...base, capacitancia: positivo, origem }),
   z.object({ tipo: z.literal('resistor'), ...base, resistencia: positivo, origem }),
@@ -98,10 +104,10 @@ export function estadoValido(p: Pick<Projeto, 'pecas' | 'estado'>): Projeto['est
   const chaves: Record<string, number> = {}
   const giros: Record<string, number> = {}
   for (const x of p.pecas) {
-    if (x.tipo === 'chave') {
-      const n = p.estado.chaves[x.id]
-      if (n !== undefined && Number.isInteger(n) && n >= 1 && n <= x.posicoes.length) chaves[x.id] = n
-    } else if (x.tipo === 'potenciometro') {
+    const n = p.estado.chaves[x.id]
+    const total = seletorDe(x)?.posicoes.length ?? 0
+    if (n !== undefined && Number.isInteger(n) && n >= 1 && n <= total) chaves[x.id] = n
+    if (x.tipo === 'potenciometro') {
       const g = p.estado.giros[x.id]
       if (g !== undefined && g >= 0 && g <= 1) giros[x.id] = g
     }

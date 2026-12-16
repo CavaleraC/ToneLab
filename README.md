@@ -21,16 +21,18 @@ Você precisa de Windows e [Node.js](https://nodejs.org) 22.12 ou mais novo.
 
 1. Baixe o projeto e abra o `Abrir Tone Lab.bat`. Na primeira vez, ele instala as dependências e precisa de internet. Depois funciona offline.
 2. O programa abre no navegador, em `http://localhost:5317`. Deixe a janela preta aberta enquanto usa.
-3. Vá em **Novo**, escolha um modelo e arraste a alavanca da chave para ver as bobinas acenderem.
+3. Vá em **Arquivo > Novo a partir de um modelo**, escolha um e arraste a alavanca da chave para ver as bobinas acenderem.
 
 ## ✨ O que faz
 
 | | |
 |---|---|
-| 🔌 **Bancada** | Peças desenhadas com os pinos identificados e fios que desviam das peças |
-| 🎚️ **Chave interativa** | Lâmina, toggle e push-pull, movidos com o mouse ou pelo teclado |
+| 🔌 **Bancada** | Peças desenhadas com os pinos e os valores à vista, e fios que desviam das peças |
+| 🧰 **Peças por desenho** | Humbucker, single, P90, potenciômetro, chave e outras. Clique no desenho para escolher o modelo |
+| 🎚️ **Chave interativa** | Lâmina, toggle e potenciômetro push-pull, movidos com o mouse ou pelo teclado |
 | 🟢 **Bobinas ativas** | Só fica verde a bobina cujo sinal chega ao jack |
 | 📟 **Leitura no jack** | A resistência que o multímetro mostraria em cada posição |
+| 🔎 **Ohmímetro** | Mede entre dois pinos quaisquer: na saída do captador, em um botão ou onde você quiser |
 | 🩺 **Diagnóstico** | Avisa sobre circuito aberto, curto, terminal solto, terra solto, jack invertido e captador fora de fase |
 | 🎯 **Objetivo** | Você diz o que quer em cada posição e o programa marca o que já bate |
 | 🔄 **Ver por trás** | Espelha as peças como quem solda as vê, sem mudar a ligação |
@@ -42,8 +44,10 @@ Você precisa de Windows e [Node.js](https://nodejs.org) 22.12 ou mais novo.
 | Tecla | Ação |
 |---|---|
 | `1` a `5` | Mudar a posição da chave (1 = ponte) |
+| `O` | Ligar ou desligar o ohmímetro |
 | `Ctrl+Z` / `Ctrl+Y` | Desfazer / refazer |
 | `Ctrl+S` / `Ctrl+O` | Salvar / abrir projeto |
+| `Ctrl+A` | Selecionar todas as peças |
 | `Delete` | Apagar a peça ou o fio selecionado |
 | Setas | Mover a peça selecionada, ou a alavanca e o botão em foco |
 

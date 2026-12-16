@@ -1,7 +1,7 @@
 import { Dialog } from '@base-ui/react/dialog'
 import { useId, useState, type FormEvent, type ReactNode } from 'react'
 import { CORES_POR_MARCA } from '../catalogo/pecas.ts'
-import { FONTES, type CaptadorProprio, type Fonte } from '../projeto/cadastro.ts'
+import { FONTES, FORMATOS, type CaptadorProprio, type Fonte } from '../projeto/cadastro.ts'
 import { CORES_DE_FIO, type CorDeFio } from '../projeto/esquema.ts'
 import { lerNumero } from '../projeto/textos.ts'
 
@@ -116,10 +116,10 @@ function Formulario({ inicial, aoGuardar }: { inicial: CaptadorProprio; aoGuarda
       <fieldset>
         <legend className="pb-1 font-semibold">Formato</legend>
         <div className="flex gap-4">
-          {(['humbucker', 'single'] as const).map((f) => (
+          {(['humbucker', 'single', 'p90'] as const).map((f) => (
             <label key={f} className="flex items-center gap-1.5">
               <input type="radio" name="formato" className="accent-baquelite" checked={formato === f} onChange={() => setFormato(f)} />
-              {f === 'single' ? 'Single' : 'Humbucker'}
+              {FORMATOS[f]}
             </label>
           ))}
         </div>

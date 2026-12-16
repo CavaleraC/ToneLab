@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { acharItem, catalogo, copiarDoCatalogo, itemProprio } from '../catalogo/pecas.ts'
+import { acharItem, captadorDoCatalogo, catalogo, copiarDoCatalogo, FAMILIAS, itemProprio, itensDa } from '../catalogo/pecas.ts'
 import { terminaisDe, testar } from '../motor/testar.ts'
 import type { Captador } from '../motor/tipos.ts'
 import { criarProprio, gravarCadastro, lerCadastro, useCadastro, type CaptadorProprio } from './cadastro.ts'
@@ -115,10 +115,33 @@ describe('lista', () => {
 })
 
 it('todo captador do catálogo tem fonte e selo', () => {
-  const captadores = catalogo.filter((i) => i.grupo === 'Captadores').map((i) => i.criar('c', 'C') as Captador)
+  const captadores = catalogo.filter((i) => ['humbucker', 'single', 'p90'].includes(i.familia)).map((i) => i.criar('c', 'C') as Captador)
   expect(captadores.length).toBeGreaterThan(0)
   for (const c of captadores) {
     expect(c.origem.fonte).not.toBe('')
-    expect(c.indutancia?.origem.selo).toBe('Medido')
+    // Sem medição, fica de fora. Nunca um valor inventado.
+    if (c.indutancia) expect(c.indutancia.origem.selo).toBe('Medido')
   }
+})
+
+describe('P90', () => {
+  it('tem uma bobina, leva o formato ao projeto e sobrevive ao arquivo', () => {
+    const c = criarProprio({ ...simples, formato: 'p90' }, 'c', 'Ponte')
+    expect(c).toMatchObject({ formato: 'p90', bobinas: [{ resistencia: 8000 }] })
+    expect(lerCadastro(gravarCadastro([{ ...simples, formato: 'p90' }]))[0]!.formato).toBe('p90')
+    const p = { ...projetoVazio(), pecas: [c], posicoes: { c: { x: 0, y: 0 } } }
+    expect(lerProjeto(gravarProjeto(p))).toEqual(p)
+  })
+  it('vem do catálogo sem indutância, que o fabricante não informa', () => {
+    const c = captadorDoCatalogo('Seymour Duncan Vintage P90, ponte', 'c', 'Ponte')
+    expect(c.origem.selo).toBe('Fabricante')
+    expect(c.bobinas.map((b) => b.resistencia)).toEqual([9700])
+    expect(c).not.toHaveProperty('indutancia')
+  })
+})
+
+it('toda família tem peça no catálogo e toda peça tem família', () => {
+  for (const f of FAMILIAS) expect(itensDa(f).length).toBeGreaterThan(0)
+  for (const i of catalogo) expect(FAMILIAS.map((f) => f.id)).toContain(i.familia)
+  expect(new Set(catalogo.map((i) => i.chave)).size).toBe(catalogo.length)
 })

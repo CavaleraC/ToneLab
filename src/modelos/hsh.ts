@@ -28,7 +28,7 @@ export const hsh: Circuito = {
       id: 'meio',
       nome: 'Meio',
       bobinas: [{ id: 'a', nome: 'Bobina', resistencia: 6400 }],
-      origem: { selo: 'Aproximado', fonte: 'Valor de exemplo do PLANO.md, seção 2' },
+      origem: { selo: 'Aproximado', fonte: 'Valor de exemplo, sem medição' },
     },
     {
       tipo: 'captador',

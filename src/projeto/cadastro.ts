@@ -11,6 +11,8 @@ export const FONTES = {
   site: 'Site do fabricante',
   copia: 'Copiado do catálogo',
 } as const
+export const FORMATOS = { humbucker: 'Humbucker', single: 'Single', p90: 'P90' } as const
+export type Formato = keyof typeof FORMATOS
 export type Fonte = keyof typeof FONTES
 
 const positivo = z.number().min(1e-18).max(1e12)
@@ -20,7 +22,7 @@ const captadorProprio = z
     id: z.string().min(1),
     nome: z.string().trim().min(1),
     marca: z.string().optional(),
-    formato: z.enum(['humbucker', 'single']),
+    formato: z.enum(['humbucker', 'single', 'p90']),
     /** Humbucker com dois fios: as bobinas já vêm em série e não há split. */
     condutores: z.literal(2).optional(),
     /** Ohms. Um valor = total. Dois = cada bobina, só para humbucker. */
@@ -36,7 +38,7 @@ const captadorProprio = z
     observacao: z.string().optional(),
   })
   .refine((c) => c.formato === 'humbucker' || (c.resistencias.length === 1 && !c.condutores), {
-    message: 'Um single tem só uma bobina.',
+    message: 'Single e P90 têm só uma bobina.',
   })
 export type CaptadorProprio = z.infer<typeof captadorProprio>
 
@@ -59,7 +61,7 @@ export function criarProprio(c: CaptadorProprio, id: string, nome: string): Capt
     id,
     nome,
     bobinas:
-      c.formato === 'single'
+      c.formato !== 'humbucker'
         ? [{ id: 'a', nome: 'Bobina', resistencia: primeira }]
         : [
             { id: 'a', nome: 'Bobina 1', resistencia: segunda === undefined ? primeira / 2 : primeira },
@@ -67,6 +69,7 @@ export function criarProprio(c: CaptadorProprio, id: string, nome: string): Capt
           ],
     origem: { ...daPessoa, fonte: `${c.nome}. ${daPessoa.fonte}${supostas ? '. Bobinas supostas iguais' : ''}` },
     ...(c.marca && { marca: c.marca }),
+    ...(c.formato === 'p90' && { formato: 'p90' as const }),
     ...(c.condutores && { condutores: c.condutores }),
     ...(c.polaridadeInvertida && { polaridadeInvertida: true }),
     ...(c.indutancia !== undefined && { indutancia: { valor: c.indutancia, origem: daPessoa } }),

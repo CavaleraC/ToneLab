@@ -1,5 +1,5 @@
 import { terminaisDe } from '../motor/testar.ts'
-import type { Chave, Peca } from '../motor/tipos.ts'
+import type { Chave, Contatos, Peca } from '../motor/tipos.ts'
 import type { Projeto } from '../projeto/esquema.ts'
 import { pecaDoTerminal } from '../projeto/editar.ts'
 import { rotear, type Caixa, type Ponto } from './rotas.ts'
@@ -35,11 +35,10 @@ export const formatoDaChave = (c: Chave): NonNullable<Chave['formato']> =>
 
 /**
  * Ordem dos pinos na fila. Na lâmina, os comuns ficam no meio (A1 A2 A3 A0 B0 B1 B2 B3);
- * no toggle e no push-pull, o comum fica entre as vias. Provisória: falta datasheet.
+ * no toggle e no push-pull, o comum fica entre as vias. Só a do push-pull tem datasheet.
  */
-function ordemDosPinos(c: Chave): string[] {
+function ordemDosPinos(c: Contatos, meio: boolean): string[] {
   const polos = [...new Set(c.terminais.map(polo))]
-  const meio = formatoDaChave(c) !== 'lamina'
   return polos.flatMap((p, i) => {
     const comuns = c.terminais.filter((t) => polo(t) === p && comum(t))
     const vias = c.terminais.filter((t) => polo(t) === p && !comum(t))
@@ -78,7 +77,7 @@ function deFrente(peca: Peca): Medidas {
       )
     }
     case 'chave': {
-      const pinos = ordemDosPinos(peca)
+      const pinos = ordemDosPinos(peca, formatoDaChave(peca) !== 'lamina')
       const w = { lamina: Math.max(240, pinos.length * 30 + 60), toggle: 140, 'push-pull': pinos.length * 30 + 20 }[formatoDaChave(peca)]
       return fila(
         Math.max(w, pinos.length * 30 + 20),
@@ -87,6 +86,14 @@ function deFrente(peca: Peca): Medidas {
       )
     }
     case 'potenciometro':
+      if (peca.pushPull) {
+        // Um polo de cada lado dos três pinos do potenciômetro, com o comum no meio.
+        const daChave = ordemDosPinos(peca.pushPull, true)
+        const lado = Math.ceil(daChave.length / 2)
+        const pinos = [...daChave.slice(0, lado), '1', '2', '3', ...daChave.slice(lado)]
+        const x = (i: number) => 26 + i * 28 + (i >= lado ? 8 : 0) + (i >= lado + 3 ? 8 : 0)
+        return fila(x(pinos.length - 1) + 26, 134, pinos.map((n, i) => [`${peca.id}.${n}`, x(i), n]))
+      }
       return fila(110, 134, ['1', '2', '3'].map((n, i) => [`${peca.id}.${n}`, 27 + i * 28, n]))
     case 'capacitor':
       return pernas(90, 118, [29, 61])

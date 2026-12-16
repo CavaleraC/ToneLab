@@ -16,6 +16,7 @@ import {
   type Estado,
   type Peca,
   type ResultadoTeste,
+  type Seletor,
 } from './tipos.ts'
 
 const FREQUENCIA = 1000
@@ -41,6 +42,13 @@ function positivo(valor: number): boolean {
 /** Inclui os pontos internos que um captador de 2 condutores não deixa soldar. */
 const todosDoCaptador = (c: Captador) => c.bobinas.flatMap((b) => [`${c.id}.${b.id}.mais`, `${c.id}.${b.id}.menos`])
 
+/** A chave da peça: ela mesma, ou a que vem no potenciômetro push-pull. */
+export function seletorDe(peca: Peca): Seletor | undefined {
+  if (peca.tipo === 'chave') return peca
+  if (peca.tipo === 'potenciometro' && peca.pushPull) return { id: peca.id, nome: peca.nome, ...peca.pushPull }
+  return undefined
+}
+
 /** Todos os terminais que podem receber fio, em ordem estável. */
 export function terminaisDe(peca: Peca): string[] {
   switch (peca.tipo) {
@@ -49,7 +57,7 @@ export function terminaisDe(peca: Peca): string[] {
         ? [`${peca.id}.${peca.bobinas[0]!.id}.mais`, `${peca.id}.${peca.bobinas.at(-1)!.id}.menos`]
         : todosDoCaptador(peca)
     case 'potenciometro':
-      return [`${peca.id}.1`, `${peca.id}.2`, `${peca.id}.3`]
+      return ['1', '2', '3', ...(peca.pushPull?.terminais ?? [])].map((t) => `${peca.id}.${t}`)
     case 'chave':
       return peca.terminais.map((t) => `${peca.id}.${t}`)
     case 'capacitor':
@@ -90,14 +98,17 @@ export function validarPecasEFios(circuito: Circuito): void {
       if (!positivo(peca.resistencia)) falha(`A resistência de "${peca.nome}" deve ser um número maior que zero.`)
     } else if (peca.tipo === 'capacitor') {
       if (!positivo(peca.capacitancia)) falha(`A capacitância de "${peca.nome}" deve ser um número maior que zero.`)
-    } else if (peca.tipo === 'chave') {
+    }
+
+    const seletor = seletorDe(peca)
+    if (seletor) {
       const terminais = new Set<string>()
-      for (const t of peca.terminais) {
+      for (const t of seletor.terminais) {
         if (terminais.has(t)) falha(`A chave "${peca.nome}" tem dois terminais com o id "${t}".`)
         terminais.add(t)
       }
-      if (peca.posicoes.length < 1) falha(`A chave "${peca.nome}" precisa de ao menos uma posição.`)
-      for (const posicao of peca.posicoes) {
+      if (seletor.posicoes.length < 1) falha(`A chave "${peca.nome}" precisa de ao menos uma posição.`)
+      for (const posicao of seletor.posicoes) {
         for (const contato of posicao.contatos) {
           for (const t of contato) {
             if (!terminais.has(t)) {
@@ -124,8 +135,9 @@ export function validarPecasEFios(circuito: Circuito): void {
 
 function validarEstado(circuito: Circuito, estado: Estado | undefined): void {
   for (const [id, posicao] of Object.entries(estado?.chaves ?? {})) {
-    const chave = circuito.pecas.find((p) => p.id === id)
-    if (chave?.tipo !== 'chave') falha(`O estado menciona a chave "${id}", que não existe.`)
+    const peca = circuito.pecas.find((p) => p.id === id)
+    const chave = peca && seletorDe(peca)
+    if (!chave) falha(`O estado menciona a chave "${id}", que não existe.`)
     if (!Number.isInteger(posicao) || posicao < 1 || posicao > chave.posicoes.length) {
       falha(`A chave "${chave.nome}" tem posições de 1 a ${chave.posicoes.length}; recebeu ${posicao}.`)
     }
@@ -263,10 +275,10 @@ function montar(
   const capacitoresPendentes: { a: string; b: string; capacitancia: number }[] = []
 
   for (const peca of circuito.pecas) {
-    if (peca.tipo === 'chave') {
-      const posicao = peca.posicoes[(chaves[peca.id] ?? 1) - 1]!
-      for (const [x, y] of posicao.contatos) uf.unir(idx(`${peca.id}.${x}`), idx(`${peca.id}.${y}`))
-    } else if (peca.tipo === 'potenciometro') {
+    const posicao = seletorDe(peca)?.posicoes[(chaves[peca.id] ?? 1) - 1]
+    for (const [x, y] of posicao?.contatos ?? []) uf.unir(idx(`${peca.id}.${x}`), idx(`${peca.id}.${y}`))
+
+    if (peca.tipo === 'potenciometro') {
       if (peca.id === semPot) continue
       const f = fracaoDoGiro(peca.curva, giros[peca.id] ?? 1)
       comResistencia(`${peca.id}.1`, `${peca.id}.2`, peca.resistencia * f)
@@ -383,6 +395,18 @@ function analisar(
 interface Ligacoes {
   ponta: string
   manga: string
+}
+
+/**
+ * Ohmímetro entre dois terminais quaisquer, com a guitarra montada: conta todos
+ * os caminhos, como na bancada. `null` se aberto. Não precisa de jack.
+ */
+export function medirEntre(circuito: Circuito, estado: Estado | undefined, a: string, b: string): number | null {
+  validarPecasEFios(circuito)
+  validarEstado(circuito, estado)
+  const terminais = circuito.pecas.flatMap(terminaisDe)
+  for (const t of [a, b]) if (!terminais.includes(t)) falha(`O terminal "${t}" não existe.`)
+  return lerMultimetro(montar(circuito, estado?.chaves ?? {}, estado?.giros ?? {}), { ponta: a, manga: b })
 }
 
 /** Ohms entre ponta e manga em corrente contínua; `null` se aberto. */
@@ -652,9 +676,9 @@ function grupos(pots: Pot[]): Pot[][] {
 /** A combinação atual e todas as que mudam uma chave só. */
 function variarChaves(circuito: Circuito, atuais: Record<string, number>): Record<string, number>[] {
   const outras = circuito.pecas.flatMap((p) =>
-    p.tipo === 'chave'
-      ? p.posicoes.flatMap((_, i) => (i + 1 === (atuais[p.id] ?? 1) ? [] : [{ ...atuais, [p.id]: i + 1 }]))
-      : [],
+    (seletorDe(p)?.posicoes ?? []).flatMap((_, i) =>
+      i + 1 === (atuais[p.id] ?? 1) ? [] : [{ ...atuais, [p.id]: i + 1 }],
+    ),
   )
   return [atuais, ...outras]
 }
@@ -729,7 +753,9 @@ function terminaisSoltos(
       })
     }
     if (p.tipo === 'chave' || p.tipo === 'ponto') return []
-    const livres = terminaisDe(p).filter((t) => isolado(t, []))
+    // Pinos da chave do push-pull podem sobrar, como os de qualquer chave.
+    const proprios = p.tipo === 'potenciometro' ? ['1', '2', '3'].map((n) => `${p.id}.${n}`) : terminaisDe(p)
+    const livres = proprios.filter((t) => isolado(t, []))
     if (p.tipo === 'potenciometro' && livres.length < 2) return []
     return livres.map((id) => ({ id, nome: `${p.nome}, terminal ${id.split('.').at(-1)}` }))
   })

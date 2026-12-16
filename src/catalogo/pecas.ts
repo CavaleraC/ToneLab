@@ -1,8 +1,9 @@
 import { z } from 'zod'
 import { blade3, blade5, pushPull, toggle3 } from '../modelos/chaves.ts'
 import type { Captador, Origem, Peca } from '../motor/tipos.ts'
-import { criarProprio, useCadastro, type CaptadorProprio } from '../projeto/cadastro.ts'
+import { criarProprio, FORMATOS, useCadastro, type CaptadorProprio, type Formato } from '../projeto/cadastro.ts'
 import { CORES_DE_FIO } from '../projeto/esquema.ts'
+import { formatarResistencia } from '../projeto/textos.ts'
 import bruto from './captadores.json'
 import brutoCores from './cores.json'
 
@@ -18,10 +19,10 @@ const captadores = z
     z.object({
       modelo: z.string(),
       marca: z.string(),
-      formato: z.enum(['humbucker', 'single']),
+      formato: z.enum(['humbucker', 'single', 'p90']),
       resistencia: z.number().positive(),
-      /** Henries, medidos a 120 Hz. */
-      indutancia: z.number().positive(),
+      /** Henries, medidos a 120 Hz. Ausente: a fonte não informa. */
+      indutancia: z.number().positive().optional(),
       selo,
       fonte: z.string(),
     }),
@@ -34,18 +35,21 @@ const coresDe = (marca: string) => CORES_POR_MARCA.find((m) => m.marca === marca
 export function captadorDoCatalogo(modelo: string, id: string, nome: string): Captador {
   const c = captadores.find((x) => x.modelo === modelo)
   if (!c) throw new Error(`Captador fora do catálogo: ${modelo}`)
-  const single = c.formato === 'single'
+  const single = c.formato !== 'humbucker'
   const cores = single ? undefined : coresDe(c.marca)
   return {
     tipo: 'captador',
     id,
     nome,
     marca: c.marca,
+    ...(c.formato === 'p90' && { formato: 'p90' as const }),
     bobinas: single
       ? [{ id: 'a', nome: 'Bobina', resistencia: c.resistencia }]
       : ['a', 'b'].map((b, i) => ({ id: b, nome: `Bobina ${i + 1}`, resistencia: c.resistencia / 2 })),
     origem: { selo: c.selo, fonte: `${c.fonte}, ${c.modelo}${single ? '' : '. Bobinas supostas iguais'}` },
-    indutancia: { valor: c.indutancia, origem: { selo: c.selo, fonte: `${c.fonte}, ${c.modelo}, a 120 Hz` } },
+    ...(c.indutancia !== undefined && {
+      indutancia: { valor: c.indutancia, origem: { selo: c.selo, fonte: `${c.fonte}, ${c.modelo}, a 120 Hz` } },
+    }),
     ...(cores && { cores }),
   }
 }
@@ -54,13 +58,13 @@ export function captadorDoCatalogo(modelo: string, id: string, nome: string): Ca
 export function copiarDoCatalogo(chave: string): Omit<CaptadorProprio, 'id'> | null {
   const c = captadores.find((x) => x.modelo === chave)
   if (!c) return null
-  const cores = c.formato === 'single' ? undefined : coresDe(c.marca)
+  const cores = c.formato === 'humbucker' ? coresDe(c.marca) : undefined
   return {
     nome: `${c.modelo} (cópia)`,
     marca: c.marca,
     formato: c.formato,
     resistencias: [c.resistencia],
-    indutancia: c.indutancia,
+    ...(c.indutancia !== undefined && { indutancia: c.indutancia }),
     fonte: 'copia',
     copiadoDe: `${c.modelo}, ${c.selo.toLowerCase()} por ${c.fonte}`,
     ...(cores && { cores }),
@@ -68,16 +72,14 @@ export function copiarDoCatalogo(chave: string): Omit<CaptadorProprio, 'id'> | n
 }
 
 const NOMES_DE_CAPTADOR = ['Ponte', 'Meio', 'Braço', 'Captador']
-const detalheDeCaptador = (formato: 'humbucker' | 'single', ohms: number) =>
-  `${formato === 'single' ? 'Single' : 'Humbucker'}, ${(ohms / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 2 })} kΩ`
 
 const PROPRIO = 'meu:'
 
 export const itemProprio = (c: CaptadorProprio): ItemCatalogo => ({
   chave: `${PROPRIO}${c.id}`,
-  grupo: 'Captadores',
+  familia: c.formato,
   rotulo: c.nome,
-  detalhe: detalheDeCaptador(c.formato, c.resistencias.reduce((s, r) => s + r, 0)),
+  detalhe: formatarResistencia(c.resistencias.reduce((s, r) => s + r, 0)),
   nomes: NOMES_DE_CAPTADOR,
   criar: (id, nome) => criarProprio(c, id, nome),
 })
@@ -91,9 +93,32 @@ export function acharItem(chave: string): ItemCatalogo | undefined {
 
 export const GRUPOS = ['Captadores', 'Controles', 'Componentes', 'Saída e terra'] as const
 
+export interface Familia {
+  id: Formato | 'potenciometro' | 'seletora' | 'push-pull' | 'capacitor' | 'resistor' | 'jack' | 'terra' | 'emenda'
+  grupo: (typeof GRUPOS)[number]
+  nome: string
+}
+
+/** Um desenho por família na lista de peças. Com mais de um item, a pessoa escolhe qual. */
+export const FAMILIAS: Familia[] = [
+  ...(Object.keys(FORMATOS) as Formato[]).map((id): Familia => ({ id, grupo: 'Captadores', nome: FORMATOS[id] })),
+  { id: 'potenciometro', grupo: 'Controles', nome: 'Potenciômetro' },
+  { id: 'push-pull', grupo: 'Controles', nome: 'Potenciômetro push-pull' },
+  { id: 'seletora', grupo: 'Controles', nome: 'Chave seletora' },
+  { id: 'capacitor', grupo: 'Componentes', nome: 'Capacitor' },
+  { id: 'resistor', grupo: 'Componentes', nome: 'Resistor' },
+  { id: 'jack', grupo: 'Saída e terra', nome: 'Jack' },
+  { id: 'terra', grupo: 'Saída e terra', nome: 'Terra' },
+  { id: 'emenda', grupo: 'Saída e terra', nome: 'Emenda' },
+]
+
+export const ehCaptador = (f: Familia): f is Familia & { id: Formato } => f.id in FORMATOS
+
+export const itensDa = (f: Familia): ItemCatalogo[] => catalogo.filter((i) => i.familia === f.id)
+
 export interface ItemCatalogo {
   chave: string
-  grupo: (typeof GRUPOS)[number]
+  familia: Familia['id']
   rotulo: string
   detalhe: string
   /** Nomes sugeridos, em ordem. O primeiro livre é usado. */
@@ -102,25 +127,33 @@ export interface ItemCatalogo {
 }
 
 const curvaCts: Origem = { selo: 'Aproximado', fonte: 'Curva A da CTS 450G, usada como referência' }
+const valorBourns: Origem = { selo: 'Fabricante', fonte: 'Valor padrão da Bourns PDB183-GTR' }
 const valorCts: Origem = { selo: 'Fabricante', fonte: 'Valor padrão da CTS 450G' }
 const dimarzio: Origem = { selo: 'Fabricante', fonte: 'Diagrama HSH da DiMarzio, 10/2023' }
 const partida: Origem = { selo: 'Aproximado', fonte: 'Valor de partida. Ajuste para a sua peça' }
 
-const pot = (funcao: 'volume' | 'tone', rotulo: string): ItemCatalogo => ({
-  chave: funcao,
-  grupo: 'Controles',
+const pot = (
+  chave: string,
+  funcao: 'volume' | 'tone',
+  rotulo: string,
+  resistencia: number,
+  puxa = false,
+): ItemCatalogo => ({
+  chave,
+  familia: puxa ? 'push-pull' : 'potenciometro',
   rotulo,
-  detalhe: '500 kΩ',
+  detalhe: `${formatarResistencia(resistencia)}, comum com ${resistencia === 250e3 ? 'singles' : 'humbuckers'}`,
   nomes: [rotulo],
   criar: (id, nome) => ({
     tipo: 'potenciometro',
     id,
     nome,
     funcao,
-    resistencia: 500e3,
+    resistencia,
     curva: 'audio10',
-    origem: valorCts,
+    origem: puxa ? valorBourns : valorCts,
     origemCurva: curvaCts,
+    ...(puxa && { pushPull: pushPull() }),
   }),
 })
 
@@ -128,50 +161,48 @@ export const catalogo: ItemCatalogo[] = [
   ...captadores.map(
     (c): ItemCatalogo => ({
       chave: c.modelo,
-      grupo: 'Captadores',
+      familia: c.formato,
       rotulo: c.modelo,
-      detalhe: detalheDeCaptador(c.formato, c.resistencia),
+      detalhe: `${formatarResistencia(c.resistencia)}, ${c.selo.toLowerCase()}`,
       nomes: NOMES_DE_CAPTADOR,
       criar: (id, nome) => captadorDoCatalogo(c.modelo, id, nome),
     }),
   ),
-  pot('volume', 'Volume'),
-  pot('tone', 'Tone'),
+  pot('volume', 'volume', 'Volume', 500e3),
+  pot('volume-250', 'volume', 'Volume', 250e3),
+  pot('tone', 'tone', 'Tone', 500e3),
+  pot('tone-250', 'tone', 'Tone', 250e3),
+  pot('volume-push-pull', 'volume', 'Volume', 500e3, true),
+  pot('volume-push-pull-250', 'volume', 'Volume', 250e3, true),
+  pot('tone-push-pull', 'tone', 'Tone', 500e3, true),
+  pot('tone-push-pull-250', 'tone', 'Tone', 250e3, true),
   {
     chave: 'blade5',
-    grupo: 'Controles',
-    rotulo: 'Chave de 5 posições',
-    detalhe: 'Lâmina, 2 polos',
+    familia: 'seletora',
+    rotulo: 'Lâmina de 5 posições',
+    detalhe: '2 polos, como na Strat',
     nomes: ['Chave'],
     criar: blade5,
   },
   {
     chave: 'blade3',
-    grupo: 'Controles',
-    rotulo: 'Chave de 3 posições',
-    detalhe: 'Lâmina, 2 polos',
+    familia: 'seletora',
+    rotulo: 'Lâmina de 3 posições',
+    detalhe: '2 polos, como na Tele',
     nomes: ['Chave'],
     criar: blade3,
   },
   {
     chave: 'toggle3',
-    grupo: 'Controles',
+    familia: 'seletora',
     rotulo: 'Toggle de 3 posições',
-    detalhe: 'Alavanca, 2 captadores',
+    detalhe: '2 captadores, como na Les Paul',
     nomes: ['Toggle'],
     criar: toggle3,
   },
   {
-    chave: 'push-pull',
-    grupo: 'Controles',
-    rotulo: 'Push-pull',
-    detalhe: 'Só a chave, 6 pinos. Some um Volume ou Tone',
-    nomes: ['Push-pull'],
-    criar: pushPull,
-  },
-  {
     chave: 'capacitor',
-    grupo: 'Componentes',
+    familia: 'capacitor',
     rotulo: 'Capacitor',
     detalhe: '22 nF',
     nomes: ['Capacitor'],
@@ -179,15 +210,15 @@ export const catalogo: ItemCatalogo[] = [
   },
   {
     chave: 'resistor',
-    grupo: 'Componentes',
+    familia: 'resistor',
     rotulo: 'Resistor',
-    detalhe: 'Valor a definir',
+    detalhe: '100 kΩ, ajuste depois',
     nomes: ['Resistor'],
     criar: (id, nome) => ({ tipo: 'resistor', id, nome, resistencia: 100e3, origem: partida }),
   },
   {
     chave: 'jack',
-    grupo: 'Saída e terra',
+    familia: 'jack',
     rotulo: 'Jack',
     detalhe: 'Um por projeto',
     nomes: ['Jack'],
@@ -195,7 +226,7 @@ export const catalogo: ItemCatalogo[] = [
   },
   {
     chave: 'terra',
-    grupo: 'Saída e terra',
+    familia: 'terra',
     rotulo: 'Terra',
     detalhe: 'Carcaça, ponte, blindagem',
     nomes: ['Terra'],
@@ -203,7 +234,7 @@ export const catalogo: ItemCatalogo[] = [
   },
   {
     chave: 'emenda',
-    grupo: 'Saída e terra',
+    familia: 'emenda',
     rotulo: 'Emenda',
     detalhe: 'Junta fios no ar',
     nomes: ['Emenda'],

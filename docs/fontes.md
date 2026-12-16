@@ -53,6 +53,8 @@ Não usar a coluna de 10 kHz como valor do modelo: está perto da ressonância e
 
 A Seymour Duncan publica 16,4 kΩ para o JB na [lista de resistências](https://www.seymourduncan.com/?p=5293).
 
+P90: a página do [Vintage P90](https://www.seymourduncan.com/single-product/vintage-p90) informa 9,7 kΩ na ponte e 8 kΩ no braço. Não informa a indutância, que fica em branco no catálogo.
+
 ## Modelo elétrico: Manfred Zollner
 
 *Physics of the Electric Guitar*, [capítulos em inglês na GITEC](https://gitec-forum-eng.de/the-book/). Todos os direitos reservados: só consulta.
@@ -61,6 +63,20 @@ A Seymour Duncan publica 16,4 kΩ para o JB na [lista de resistências](https://
 - 5.15, coleção de dados (local): captadores medidos, com carga de potenciômetros e cabo. Usar na fase 6.
 
 Lidos só em trechos. Ler antes da fase 6.
+
+## Potenciômetro push-pull
+
+[Datasheet Bourns PDB183-GTR](https://www.bourns.com/pdfs/PDB183-GTR.pdf), lido no PDF (revisão 07/25).
+
+| Item | Dado |
+|---|---|
+| O que é | Uma peça só: potenciômetro de 17 mm com uma chave DPDT no mesmo eixo |
+| Pinos | 3 do potenciômetro e 6 da chave, em duas filas de 3 |
+| Contatos | Cada polo tem o comum no meio. Abaixado, liga a um vizinho; puxado, ao outro. Abre um antes de fechar o outro |
+| Resistências padrão | 10, 25, 50, 100, 250, 300 e 500 kΩ e 1 MΩ, com ±20% (±30% em 1 MΩ) |
+| Curso ao puxar | 4,3 mm |
+
+O potenciômetro e a chave não têm ligação elétrica por dentro ([StewMac](https://www.stewmac.com/video-and-ideas/online-resources/learn-about-guitar-pickups-and-electronics-and-wiring/wiring-the-cts-dpdt-push-pull-pot), por resumo). Os nomes A0, A1, A2, B0, B1 e B2 são do Tone Lab: o datasheet não numera os pinos da chave.
 
 ## Valores dos modelos (fase 4)
 
@@ -84,7 +100,7 @@ Para a fase 6: [Mogami 2524](https://mogamicable.com/category/products/W2524.php
 | Malagoli Custom 54 e 84 | Nada encontrado no [site da marca](https://www.malagoli.com.br/esquemas), que usa imagens |
 | Chave comum de 5 posições | Contatos deduzidos do diagrama da DiMarzio; falta datasheet |
 | Chave de 3 posições e toggle | Contatos pelo uso comum (1, 2, 3 e 1, 1+2, 2); falta datasheet |
-| Push-pull | Contatos pelo uso comum (abaixado: 0 com 1; puxado: 0 com 2); falta datasheet |
+| Push-pull de outras marcas | A StewMac avisa que os pinos da CTS ficam em outro lugar no corpo. Falta o datasheet da CTS e da Alpha |
 | Ordem dos pinos das chaves | Provisória no desenho. Falta datasheet ou foto da chave do usuário |
 | Cores do meio da DiMarzio | O diagrama junta preto e branco, sem dizer qual é de cada bobina |
 | Tele | Nenhum captador de Tele com fonte no catálogo |

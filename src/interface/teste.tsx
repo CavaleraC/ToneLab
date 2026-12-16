@@ -1,6 +1,6 @@
 import { createContext, useContext, useMemo, type ReactNode } from 'react'
 import { testar } from '../motor/testar.ts'
-import type { Chave, ResultadoTeste } from '../motor/tipos.ts'
+import type { ResultadoTeste, Seletor } from '../motor/tipos.ts'
 import { circuitoDe, estadoValido } from '../projeto/esquema.ts'
 import { useLoja } from '../projeto/loja.ts'
 import { chavePrincipal, testarPosicoes, type LinhaPosicao } from '../projeto/objetivo.ts'
@@ -9,7 +9,7 @@ interface Teste {
   /** `null` enquanto não há jack e ao menos um fio: ainda não existe o que medir. */
   resultado: ResultadoTeste | null
   linhas: LinhaPosicao[]
-  principal: Chave | undefined
+  principal: Seletor | undefined
   /** Peças, bobinas e terminais com problema, para destacar no desenho. */
   alvos: Set<string>
   ativas: Set<string>

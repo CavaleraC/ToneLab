@@ -1,8 +1,8 @@
 import { Dialog } from '@base-ui/react/dialog'
-import type { Captador, Chave } from '../motor/tipos.ts'
+import type { Captador, Seletor } from '../motor/tipos.ts'
 import { useLoja } from '../projeto/loja.ts'
 
-export function DialogoObjetivo({ chave }: { chave: Chave }) {
+export function DialogoObjetivo({ chave }: { chave: Seletor }) {
   const { pecas, objetivo } = useLoja((s) => s.projeto)
   const editar = useLoja((s) => s.editar)
   const captadores = pecas.filter((p): p is Captador => p.tipo === 'captador')

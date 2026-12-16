@@ -2,6 +2,8 @@ import type { ResultadoTeste } from '../motor/tipos.ts'
 import { useLoja } from '../projeto/loja.ts'
 import { descreverAtivas, formatarOhms } from '../projeto/textos.ts'
 import type { Selecao } from './Bancada.tsx'
+import { useOhmimetro } from './ohmimetro.ts'
+import { PainelOhmimetro } from './PainelOhmimetro.tsx'
 import { Propriedades } from './Propriedades.tsx'
 import { useTeste } from './teste.tsx'
 
@@ -21,10 +23,12 @@ interface Props {
 export function PainelSaida({ selecao, aoMostrar }: Props) {
   const { resultado } = useTeste()
   const pecas = useLoja((s) => s.projeto.pecas)
+  const medindo = useOhmimetro((s) => s.ligado)
   const v = resultado && veredito(resultado)
 
   return (
     <aside className="overflow-y-auto border-l border-baquelite/20 bg-camada">
+      {medindo && <PainelOhmimetro />}
       <section aria-label="Saída" className="px-4 py-4">
         <h2 className="text-sm font-semibold">Leitura no jack</h2>
         {resultado && v ? (

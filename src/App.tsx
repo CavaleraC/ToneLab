@@ -4,13 +4,16 @@ import { toast, Toaster } from 'sonner'
 import { acharItem } from './catalogo/pecas.ts'
 import { Bancada, type Selecao } from './interface/Bancada.tsx'
 import { BarraChave } from './interface/BarraChave.tsx'
+import { fecharEdicao, guardar, useEdicao } from './interface/cadastrar.ts'
+import { DialogoCaptador } from './interface/DialogoCaptador.tsx'
 import { lugarLivre, medidas } from './interface/medidas.ts'
+import { useOhmimetro } from './interface/ohmimetro.ts'
 import { PainelPecas } from './interface/PainelPecas.tsx'
 import { PainelSaida } from './interface/PainelSaida.tsx'
 import { ProvedorDeTeste } from './interface/teste.tsx'
 import { Topo } from './interface/Topo.tsx'
 import { abrirArquivo, baixar, salvarArquivo } from './projeto/arquivo.ts'
-import { adicionarPeca, pecaDoTerminal } from './projeto/editar.ts'
+import { adicionarPeca, pecaDoTerminal, remover } from './projeto/editar.ts'
 import { ErroDeArquivo, type Projeto } from './projeto/esquema.ts'
 import { useLoja } from './projeto/loja.ts'
 import { chavePrincipal } from './projeto/objetivo.ts'
@@ -52,7 +55,8 @@ function Tela({ problema }: { problema: Problema }) {
   const [selecao, setSelecao] = useState<Selecao>({ pecas: [], fios: [] })
   const [nova, setNova] = useState<{ id: string } | null>(null)
   const area = useRef<HTMLDivElement>(null)
-  const { fitView, screenToFlowPosition } = useReactFlow()
+  const { fitView, screenToFlowPosition, setNodes } = useReactFlow()
+  const edicao = useEdicao((s) => s.edicao)
   const pecasMedidas = useNodesInitialized()
   const jaEnquadrou = useRef(false)
 
@@ -133,6 +137,8 @@ function Tela({ problema }: { problema: Problema }) {
     void fitView({ nodes: ids.map((id) => ({ id })), padding: '30%', maxZoom: 1.2, duration: 200 })
   }
 
+  const selecionarTudo = useCallback(() => setNodes((nos) => nos.map((n) => ({ ...n, selected: true }))), [setNodes])
+
   useEffect(() => {
     const aoTeclar = (e: KeyboardEvent) => {
       const ctrl = e.ctrlKey || e.metaKey
@@ -153,9 +159,14 @@ function Tela({ problema }: { problema: Problema }) {
         e.preventDefault()
         if (e.shiftKey) refazer()
         else desfazer()
+      } else if (ctrl && tecla === 'a') {
+        e.preventDefault()
+        selecionarTudo()
       } else if (ctrl && tecla === 'y') {
         e.preventDefault()
         refazer()
+      } else if (!ctrl && !e.altKey && !e.repeat && tecla === 'o') {
+        useOhmimetro.getState().alternar()
       } else if (!ctrl && !e.altKey && /^[1-9]$/.test(e.key)) {
         const chave = chavePrincipal(useLoja.getState().projeto)
         if (chave && Number(e.key) <= chave.posicoes.length) posicionar(chave.id, Number(e.key))
@@ -163,19 +174,34 @@ function Tela({ problema }: { problema: Problema }) {
     }
     addEventListener('keydown', aoTeclar)
     return () => removeEventListener('keydown', aoTeclar)
-  }, [abrir])
+  }, [abrir, selecionarTudo])
 
   return (
-    <div className="grid h-dvh min-w-[1000px] grid-cols-[216px_minmax(0,1fr)_300px] grid-rows-[auto_minmax(0,1fr)_auto]">
-      <Topo aoTrocar={trocar} aoAbrir={() => void abrir()} aoSalvar={() => void salvar()} />
+    <div className="grid h-dvh min-w-[1000px] grid-cols-[240px_minmax(0,1fr)_300px] grid-rows-[auto_minmax(0,1fr)_auto]">
+      <Topo
+        temSelecao={selecao.pecas.length + selecao.fios.length > 0}
+        aoTrocar={trocar}
+        aoAbrir={() => void abrir()}
+        aoSalvar={() => void salvar()}
+        aoAdicionar={(chave) => adicionar(chave)}
+        aoExcluir={() => editar((p) => remover(p, selecao.pecas, selecao.fios))}
+        aoSelecionarTudo={selecionarTudo}
+        aoVerTudo={verTudo}
+      />
       <PainelPecas aoAdicionar={(chave) => adicionar(chave)} />
-      <main ref={area} className="relative min-h-0 bg-escudo">
+      <main ref={area} className="relative isolate min-h-0 bg-escudo">
         <Bancada aoSelecionar={setSelecao} aoSoltarPeca={adicionar} nova={nova} />
       </main>
       <PainelSaida selecao={selecao} aoMostrar={mostrar} />
       <div className="col-span-3">
         <BarraChave />
       </div>
+      <DialogoCaptador
+        inicial={edicao?.inicial ?? null}
+        titulo={edicao?.titulo ?? ''}
+        aoFechar={fecharEdicao}
+        aoGuardar={guardar}
+      />
     </div>
   )
 }

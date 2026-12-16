@@ -1,9 +1,11 @@
 import type { ReactNode } from 'react'
-import type { Captador, Chave, Peca } from '../motor/tipos.ts'
+import type { Captador, Chave, Peca, Seletor } from '../motor/tipos.ts'
+import { seletorDe } from '../motor/testar.ts'
 import { formatarCapacitancia, formatarResistencia } from '../projeto/textos.ts'
 import { Alavanca } from './Alavanca.tsx'
 import { TINTA } from './cores.ts'
 import { Giro } from './Giro.tsx'
+import { Puxador } from './Puxador.tsx'
 import { comum, formatoDaChave, FURO, medidas, PINO, type Lugar, type Medidas } from './medidas.ts'
 
 interface Props {
@@ -22,14 +24,43 @@ interface Props {
 export function Desenho(props: Props) {
   const { peca, porTras } = props
   const m = medidas(peca, porTras)
+  const valor = valorNoNome(peca)
   return (
     <>
       <text x={m.w / 2} y={15} textAnchor="middle" className="rotulo fill-baquelite text-[15px]">
-        {cortar(peca.nome, m.w)}
+        {cortar(peca.nome, m.w - valor.length * 7)}
+        {valor && (
+          <tspan dx={6} className="font-normal">
+            {valor}
+          </tspan>
+        )}
       </text>
       <Corpo {...props} m={m} />
     </>
   )
+}
+
+const NENHUMA = new Set<string>()
+
+/** Só a figura, sem nome nem valor, para a lista de peças. */
+export function Miniatura({ peca, altura }: { peca: Peca; altura: number }) {
+  const m = medidas(peca)
+  const topo = peca.tipo === 'chave' ? 14 : 20
+  return (
+    // Alavancas e botões do desenho não funcionam aqui.
+    <span inert aria-hidden className="pointer-events-none flex justify-center">
+      <svg height={altura} viewBox={`0 ${topo} ${m.w} ${m.h - topo}`} className="max-w-full">
+        <Corpo peca={peca} porTras={false} posicao={1} giro={1} ativas={NENHUMA} m={m} />
+      </svg>
+    </span>
+  )
+}
+
+/** Valor ao lado do nome. Capacitor e resistor trazem o valor no próprio corpo. */
+function valorNoNome(p: Peca): string {
+  if (p.tipo === 'potenciometro') return formatarResistencia(p.resistencia)
+  if (p.tipo === 'captador') return formatarResistencia(p.bobinas.reduce((s, b) => s + b.resistencia, 0))
+  return ''
 }
 
 const cortar = (nome: string, w: number) => {
@@ -44,16 +75,44 @@ function Corpo({ peca, porTras, posicao, giro, ativas, m }: Props & { m: Medidas
       return <CorpoCaptador peca={peca} ativas={ativas} m={m} />
     case 'chave':
       return <CorpoChave peca={peca} posicao={posicao} porTras={porTras} m={m} />
-    case 'potenciometro':
+    case 'potenciometro': {
+      const seletor = seletorDe(peca)
+      const centro = m.lugares.find((l) => l.rotulo === '2')!.x
+      const dele = (l: Lugar) => ['1', '2', '3'].includes(l.rotulo)
+      const lados = [m.lugares.filter((l) => !dele(l) && l.x < centro), m.lugares.filter((l) => !dele(l) && l.x > centro)]
       return (
         <>
           <Pinos m={m} />
-          <rect x={11} y={96} width={88} height={38} rx={3} className="fill-fenolite stroke-baquelite" strokeWidth={1.5} />
+          {seletor && (
+            <>
+              {/* A chave fica atrás do potenciômetro: o suporte une os dois. */}
+              <rect x={6} y={80} width={m.w - 12} height={30} rx={4} className="fill-metal stroke-baquelite" strokeWidth={1.5} />
+              {lados.map(
+                (l, i) =>
+                  l.length > 0 && (
+                    <rect
+                      key={i}
+                      x={Math.min(...l.map((p) => p.x)) - 14}
+                      y={88}
+                      width={Math.max(...l.map((p) => p.x)) - Math.min(...l.map((p) => p.x)) + 28}
+                      height={46}
+                      rx={3}
+                      className="fill-fenolite stroke-baquelite"
+                      strokeWidth={1.5}
+                    />
+                  ),
+              )}
+              <Contatos peca={seletor} posicao={posicao} m={m} />
+            </>
+          )}
+          <rect x={centro - 44} y={96} width={88} height={38} rx={3} className="fill-fenolite stroke-baquelite" strokeWidth={1.5} />
           <NomesDosPinos m={m} />
-          <circle cx={meio} cy={68} r={45} className="fill-metal stroke-baquelite" strokeWidth={1.5} />
-          <Giro id={peca.id} nome={peca.nome} giro={giro} porTras={porTras} cx={meio} cy={68} />
+          <circle cx={centro} cy={68} r={45} className="fill-metal stroke-baquelite" strokeWidth={1.5} />
+          <Giro id={peca.id} nome={peca.nome} giro={giro} porTras={porTras} cx={centro} cy={68} puxado={!!seletor && posicao > 1} />
+          {seletor && <Puxador seletor={seletor} posicao={posicao} x={centro + 54} y={42} />}
         </>
       )
+    }
     case 'capacitor':
     case 'resistor': {
       const [a, b] = m.lugares as [Lugar, Lugar]
@@ -80,9 +139,9 @@ function Corpo({ peca, porTras, posicao, giro, ativas, m }: Props & { m: Medidas
           )}
           <text
             x={meio}
-            y={deitado ? 52 : 57}
+            y={deitado ? 54 : 58}
             textAnchor="middle"
-            className={`rotulo fill-baquelite ${deitado ? 'text-[11px]' : 'text-[14px]'}`}
+            className={`rotulo fill-baquelite ${deitado ? 'text-[16px]' : 'text-[19px]'}`}
           >
             {peca.tipo === 'capacitor' ? formatarCapacitancia(peca.capacitancia) : formatarResistencia(peca.resistencia)}
           </text>
@@ -196,6 +255,7 @@ function NomesDosPinos({ m, escuro = false }: { m: Medidas; escuro?: boolean }) 
 
 function CorpoCaptador({ peca, ativas, m }: { peca: Captador; ativas: Set<string>; m: Medidas }) {
   const duplo = peca.bobinas.length > 1
+  const p90 = peca.formato === 'p90'
   const corDoPino = (l: Lugar): string | undefined => {
     const cor = peca.cores?.[l.terminal.slice(peca.id.length + 1)]
     return cor && cor in TINTA ? TINTA[cor as keyof typeof TINTA] : undefined
@@ -213,14 +273,27 @@ function CorpoCaptador({ peca, ativas, m }: { peca: Captador; ativas: Set<string
       ) : (
         <>
           <path d="M48 86H162V114Q162 120 156 120H54Q48 120 48 114Z" className="fill-fenolite stroke-baquelite" strokeWidth={1.5} />
-          <rect x={6} y={30} width={198} height={66} rx={33} className="fill-marfim stroke-baquelite" strokeWidth={1.5} />
-          <circle cx={16} cy={63} r={3} className="fill-baquelite" />
-          <circle cx={194} cy={63} r={3} className="fill-baquelite" />
+          <rect
+            x={6}
+            y={p90 ? 26 : 30}
+            width={198}
+            height={p90 ? 74 : 66}
+            rx={p90 ? 10 : 33}
+            className="fill-marfim stroke-baquelite"
+            strokeWidth={1.5}
+          />
+          {!p90 && (
+            <>
+              <circle cx={16} cy={63} r={3} className="fill-baquelite" />
+              <circle cx={194} cy={63} r={3} className="fill-baquelite" />
+            </>
+          )}
         </>
       )}
       {peca.bobinas.map((b, i) => {
         const ativa = ativas.has(`${peca.id}.${b.id}`)
-        const y = duplo ? 28 + i * 37 : 46
+        const y = duplo ? 28 + i * 37 : p90 ? 36 : 46
+        const h = p90 ? 54 : 34
         return (
           <g
             key={b.id}
@@ -232,14 +305,19 @@ function CorpoCaptador({ peca, ativas, m }: { peca: Captador; ativas: Set<string
               x={24}
               y={y}
               width={162}
-              height={34}
-              rx={17}
+              height={h}
+              rx={p90 ? 6 : 17}
               strokeWidth={ativa ? 2.5 : 1.5}
               className={`stroke-baquelite ${ativa ? 'fill-viva' : 'fill-bobina'}`}
             />
             {Array.from({ length: 6 }, (_, n) => (
-              <circle key={n} cx={43 + n * 24.8} cy={y + 17} r={6} className="fill-metal stroke-baquelite" />
+              <circle key={n} cx={43 + n * 24.8} cy={y + h / 2} r={6} className="fill-metal stroke-baquelite" />
             ))}
+            {/* O P90 soapbar é preso por dois parafusos entre os polos. */}
+            {p90 &&
+              [80.2, 129.8].map((x) => (
+                <circle key={x} cx={x} cy={y + h / 2} r={3.5} className="fill-chapa stroke-baquelite" />
+              ))}
           </g>
         )
       })}
@@ -280,7 +358,8 @@ function CorpoChave({ peca, posicao, porTras, m }: { peca: Chave; posicao: numbe
 }
 
 /** Liga, sobre a placa, os pinos que a posição atual une. */
-function Contatos({ peca, posicao, m }: { peca: Chave; posicao: number; m: Medidas }): ReactNode {
+function Contatos({ peca, posicao, m }: { peca: Seletor; posicao: number; m: Medidas }): ReactNode {
+  const y = m.base - 40
   const x = new Map(m.lugares.map((l) => [l.rotulo, l.x]))
   const porComum = new Map<string, string[]>()
   for (const [a, b] of peca.posicoes[posicao - 1]?.contatos ?? []) {
@@ -289,12 +368,12 @@ function Contatos({ peca, posicao, m }: { peca: Chave; posicao: number; m: Medid
   }
   return [...porComum].map(([c, vias]) => {
     const pontos = [c, ...vias].map((t) => x.get(t)!)
-    const d = `M${Math.min(...pontos)} 84H${Math.max(...pontos)}${pontos.map((p) => `M${p} 84V102`).join('')}`
+    const d = `M${Math.min(...pontos)} ${y}H${Math.max(...pontos)}${pontos.map((p) => `M${p} ${y}V${y + 18}`).join('')}`
     return (
       <g key={c}>
         <path d={d} fill="none" className="stroke-marfim" strokeWidth={3} strokeLinecap="round" />
         {pontos.map((p) => (
-          <circle key={p} cx={p} cy={101} r={3} className="fill-marfim" />
+          <circle key={p} cx={p} cy={y + 17} r={3} className="fill-marfim" />
         ))}
       </g>
     )

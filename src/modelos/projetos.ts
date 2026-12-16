@@ -47,7 +47,7 @@ const com500: Origem = { selo: 'Aproximado', fonte: 'Uso comum com humbuckers' }
 const com22nF: Origem = { selo: 'Aproximado', fonte: 'Uso comum. Confira o valor na sua guitarra' }
 const trebleBleed: Origem = { selo: 'Fabricante', fonte: 'Treble bleed do blog da Seymour Duncan: 2 nF em paralelo com 100 kΩ' }
 
-const pot = (id: string, nome: string, funcao: 'volume' | 'tone', resistencia: number): Peca => ({
+const pot = (id: string, nome: string, funcao: 'volume' | 'tone', resistencia: number, puxa = false): Peca => ({
   tipo: 'potenciometro',
   id,
   nome,
@@ -56,6 +56,7 @@ const pot = (id: string, nome: string, funcao: 'volume' | 'tone', resistencia: n
   curva: 'audio10',
   origem: resistencia === 250e3 ? com250 : com500,
   origemCurva,
+  ...(puxa && { pushPull: pushPull() }),
 })
 const capacitor = (id: string, nome = 'Capacitor'): Peca => ({ tipo: 'capacitor', id, nome, capacitancia: 22e-9, origem: com22nF })
 const terra: Peca = { tipo: 'ponto', id: 'terra', nome: 'Terra', aterramento: true }
@@ -240,23 +241,21 @@ export const projetoPushPull = (): Projeto =>
         captadorDoCatalogo('DiMarzio Air Norton', 'braco', 'Braço'),
       ),
       [blade5('chave'), 0, 280],
-      [pot('volume', 'Volume', 'volume', 500e3), 400, 280],
-      [pot('tone', 'Tone', 'tone', 500e3), 590, 280],
-      [capacitor('cap'), 780, 280],
-      [pushPull('split-ponte', 'Push-pull do volume'), 0, 560],
-      [pushPull('split-braco', 'Push-pull do tone'), 290, 560],
-      [{ tipo: 'capacitor', id: 'bleed-cap', nome: 'Treble bleed', capacitancia: 2e-9, origem: trebleBleed }, 590, 560],
-      [{ tipo: 'resistor', id: 'bleed-res', nome: 'Treble bleed', resistencia: 100e3, origem: trebleBleed }, 770, 560],
-      [terra, 290, 830],
-      [jack, 770, 810],
+      [pot('volume', 'Volume', 'volume', 500e3, true), 380, 280],
+      [pot('tone', 'Tone', 'tone', 500e3, true), 760, 280],
+      [capacitor('cap'), 900, 560],
+      [{ tipo: 'capacitor', id: 'bleed-cap', nome: 'Treble bleed', capacitancia: 2e-9, origem: trebleBleed }, 500, 560],
+      [{ tipo: 'resistor', id: 'bleed-res', nome: 'Treble bleed', resistencia: 100e3, origem: trebleBleed }, 680, 560],
+      [terra, 200, 580],
+      [jack, 1080, 560],
     ],
     [
       ['ponte.a.mais', 'chave.A1'], emenda('ponte'), ['ponte.b.menos', 'terra'],
       ['meio.a.mais', 'chave.A2'], ['meio.a.menos', 'terra'],
       ['braco.a.mais', 'chave.A3'], emenda('braco'), ['braco.b.menos', 'terra'],
       // Puxado, A0 encontra A2: a emenda vai ao terra e sobra a bobina 1.
-      ['ponte.b.mais', 'split-ponte.A0'], ['split-ponte.A2', 'terra'],
-      ['braco.b.mais', 'split-braco.A0'], ['split-braco.A2', 'terra'],
+      ['ponte.b.mais', 'volume.A0'], ['volume.A2', 'terra'],
+      ['braco.b.mais', 'tone.A0'], ['tone.A2', 'terra'],
       ['chave.A0', 'volume.3'], ['volume.1', 'terra'], ['volume.2', 'jack.ponta'],
       ['volume.3', 'bleed-cap.a'], ['bleed-cap.b', 'volume.2'],
       ['bleed-cap.a', 'bleed-res.a'], ['bleed-res.b', 'bleed-cap.b'],

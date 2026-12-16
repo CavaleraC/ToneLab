@@ -1,9 +1,9 @@
-import type { Chave, Origem } from '../motor/tipos.ts'
+import type { Chave, Origem, Potenciometro } from '../motor/tipos.ts'
 
 /**
  * Convenção dos terminais: letra do polo + número. O 0 é o comum do polo.
- * Sem datasheet para nenhuma delas (docs/fontes.md, Lacunas): a origem diz de
- * onde os contatos foram tirados.
+ * Só o push-pull tem datasheet (docs/fontes.md): nas outras, a origem diz de onde
+ * os contatos foram deduzidos.
  */
 function chaveDeContatos(
   base: Pick<Chave, 'id' | 'nome' | 'formato' | 'origem'>,
@@ -42,6 +42,13 @@ export const blade3 = (id: string, nome = 'Chave') =>
 export const toggle3 = (id: string, nome = 'Toggle') =>
   chaveDeContatos({ id, nome, formato: 'toggle', origem: usoComum }, ['A'], 2, [[1], [1, 2], [2]])
 
-/** Dois polos, duas posições. 1 = abaixado, 2 = puxado. O potenciômetro é uma peça à parte. */
-export const pushPull = (id: string, nome = 'Push-pull') =>
-  chaveDeContatos({ id, nome, formato: 'push-pull', origem: usoComum }, ['A', 'B'], 2, [[1], [2]], ['Abaixado', 'Puxado'])
+const bourns: Origem = {
+  selo: 'Fabricante',
+  fonte: 'Datasheet Bourns PDB183-GTR: comum no meio, em cada polo. Confira na sua peça qual lado fecha abaixado',
+}
+
+/** Parte push-pull de um potenciômetro: dois polos. 1 = abaixado, 2 = puxado. */
+export function pushPull(): NonNullable<Potenciometro['pushPull']> {
+  const { terminais, posicoes } = chaveDeContatos({ id: '', nome: '' }, ['A', 'B'], 2, [[1], [2]], ['Abaixado', 'Puxado'])
+  return { terminais, posicoes, origem: bourns }
+}

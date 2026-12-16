@@ -1,4 +1,5 @@
 import { useLoja } from '../projeto/loja.ts'
+import { ehPushPull } from '../projeto/objetivo.ts'
 import { descreverAtivas, formatarOhms } from '../projeto/textos.ts'
 import { DialogoObjetivo } from './DialogoObjetivo.tsx'
 import { Giro } from './Giro.tsx'
@@ -11,7 +12,7 @@ export function BarraChave() {
   const atual = useLoja((s) => (principal ? (s.projeto.estado.chaves[principal.id] ?? 1) : 1))
   const posicionar = useLoja((s) => s.posicionar)
   const total = principal?.posicoes.length ?? 1
-  const temPushPull = pecas.some((p) => p.tipo === 'chave' && p.formato === 'push-pull' && p.id !== principal?.id)
+  const temPushPull = pecas.some((p) => ehPushPull(p) && p.id !== principal?.id)
   const pots = pecas.filter((p) => p.tipo === 'potenciometro')
 
   return (
@@ -63,7 +64,7 @@ export function BarraChave() {
           className="flex max-w-[38%] shrink-0 items-center gap-5 overflow-x-auto border-l border-baquelite/15 px-5"
         >
           {pots.map((p) => (
-            <BotaoComValor key={p.id} id={p.id} nome={p.nome} />
+            <BotaoComValor key={p.id} id={p.id} nome={p.nome} puxa={!!p.pushPull} />
           ))}
         </section>
       )}
@@ -80,15 +81,28 @@ function Objetivo({ faltas }: { faltas: string[] }) {
   )
 }
 
-function BotaoComValor({ id, nome }: { id: string; nome: string }) {
+function BotaoComValor({ id, nome, puxa }: { id: string; nome: string; puxa: boolean }) {
+  const puxado = useLoja((s) => puxa && (s.projeto.estado.chaves[id] ?? 1) > 1)
+  const posicionar = useLoja((s) => s.posicionar)
   const giro = useLoja((s) => s.projeto.estado.giros[id] ?? 1)
   return (
     <div className="flex flex-col items-center">
       <span className="rotulo text-sm whitespace-nowrap">{nome}</span>
       <svg viewBox="-41 -41 82 82" width={76} height={76} className="select-none">
-        <Giro id={id} nome={nome} giro={giro} cx={0} cy={0} />
+        <Giro id={id} nome={nome} giro={giro} cx={0} cy={0} puxado={puxado} />
       </svg>
-      <span className="text-sm">{(giro * 10).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}</span>
+      <span className="flex items-center gap-2 text-sm">{(giro * 10).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}
+        {puxa && (
+          <button
+            type="button"
+            aria-pressed={puxado}
+            className="rounded border border-baquelite/25 px-1.5 text-[13px] hover:bg-escudo aria-pressed:border-baquelite aria-pressed:bg-baquelite aria-pressed:text-camada"
+            onClick={() => posicionar(id, puxado ? 1 : 2)}
+          >
+            {puxado ? 'Abaixar' : 'Puxar'}
+          </button>
+        )}
+      </span>
     </div>
   )
 }
