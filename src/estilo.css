@@ -1,0 +1,159 @@
+@import 'tailwindcss';
+@import '@xyflow/react/dist/base.css';
+@import '@fontsource-variable/archivo/wdth.css';
+
+/* Paleta da seção 5 do PLANO.md */
+@theme {
+  --font-sans: 'Archivo Variable', system-ui, sans-serif;
+  --color-escudo: #dce7dd;
+  --color-camada: #f8faf7;
+  --color-baquelite: #1f2b27;
+  --color-solda: #7c8a85;
+  --color-viva: #12a150;
+  --color-orange-drop: #c9540a;
+  --color-marfim: #efe6cf;
+  /* Materiais das peças, do esboço aprovado. */
+  --color-metal: #c9d0cc;
+  --color-chapa: #aeb8b3;
+  --color-fenolite: #8a5a3a;
+  --color-bobina: #3a4642;
+}
+
+@layer base {
+  body {
+    font-variant-numeric: tabular-nums;
+    background: var(--color-escudo);
+    color: var(--color-baquelite);
+  }
+  button:not(:disabled),
+  select,
+  label:has(input:is([type='radio'], [type='checkbox'])) {
+    cursor: pointer;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-baquelite);
+    outline-offset: 2px;
+  }
+}
+
+/* Rótulos das peças: Archivo condensada. */
+@utility rotulo {
+  font-stretch: 78%;
+  font-weight: 600;
+}
+
+@utility botao {
+  border: 1px solid color-mix(in srgb, var(--color-baquelite) 25%, transparent);
+  border-radius: 6px;
+  padding: 5px 10px;
+  font-size: 14px;
+  background: var(--color-camada);
+  &:hover:not(:disabled) {
+    background: var(--color-escudo);
+  }
+  &:active:not(:disabled) {
+    transform: translateY(1px);
+  }
+  &:disabled {
+    opacity: 0.45;
+  }
+}
+
+@utility campo {
+  border: 1px solid color-mix(in srgb, var(--color-baquelite) 35%, transparent);
+  border-radius: 6px;
+  padding: 4px 8px;
+  font-size: 14px;
+  background: white;
+  width: 100%;
+  &[aria-invalid='true'] {
+    border-color: var(--color-orange-drop);
+  }
+}
+
+/* ---------- bancada ---------- */
+
+/* O React Flow seguiria o tema escuro do sistema. O escudo é sempre claro. */
+.react-flow {
+  color-scheme: light;
+  --xy-background-color: transparent;
+  --xy-node-color: var(--color-baquelite);
+}
+
+.react-flow__node {
+  cursor: grab;
+}
+.react-flow__node.dragging {
+  cursor: grabbing;
+}
+.react-flow__node:focus-visible {
+  outline-offset: 6px;
+  border-radius: 6px;
+}
+
+.react-flow__handle.terminal {
+  height: 16px;
+  min-width: 0;
+  min-height: 0;
+  border-radius: 8px;
+  /* O furo é do desenho. Aqui só o alvo do clique e o destaque. */
+  background: transparent;
+  border: none;
+  right: auto;
+  bottom: auto;
+  transform: translate(-50%, -50%);
+  z-index: 2;
+}
+/* Alvo de clique maior que o desenho. */
+.react-flow__handle.terminal::after {
+  content: '';
+  position: absolute;
+  inset: -6px -4px;
+  border-radius: 10px;
+}
+.react-flow__handle.terminal:hover,
+.react-flow__handle.terminal.connectingfrom,
+.react-flow__handle.terminal.connectingto,
+.react-flow__handle.terminal.clickconnecting {
+  box-shadow: 0 0 0 2.5px var(--color-baquelite);
+}
+.react-flow__handle.terminal[data-alvo='true'] {
+  background: var(--color-orange-drop);
+  box-shadow:
+    0 0 0 1px var(--color-baquelite),
+    0 0 0 5px color-mix(in srgb, var(--color-orange-drop) 35%, transparent);
+}
+
+.react-flow__edge {
+  cursor: pointer;
+}
+.react-flow__edge:hover .fio-realce,
+.react-flow__edge:focus-visible .fio-realce {
+  opacity: 0.18;
+}
+.react-flow__edge.selected .fio-realce {
+  opacity: 0.4;
+}
+
+/* ---------- menus e janelas: 150 a 200 ms a partir do botão ---------- */
+
+.surge {
+  transform-origin: var(--transform-origin);
+  transition:
+    opacity 160ms cubic-bezier(0.23, 1, 0.32, 1),
+    transform 160ms cubic-bezier(0.23, 1, 0.32, 1);
+  &[data-starting-style],
+  &[data-ending-style] {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .surge {
+    transition: opacity 160ms;
+    &[data-starting-style],
+    &[data-ending-style] {
+      transform: none;
+    }
+  }
+}

@@ -1,0 +1,151 @@
+import { z } from 'zod'
+import { validarPecasEFios } from '../motor/testar.ts'
+import { ErroDeCircuito, type Circuito, type Peca } from '../motor/tipos.ts'
+
+export const CORES_DE_FIO = ['vermelho', 'preto', 'branco', 'verde', 'azul', 'amarelo', 'cinza'] as const
+export type CorDeFio = (typeof CORES_DE_FIO)[number]
+
+const origem = z.object({ selo: z.enum(['Fabricante', 'Medido', 'Seu', 'Aproximado']), fonte: z.string() })
+const base = { id: z.string().regex(/^[a-z0-9-]+$/), nome: z.string() }
+/** Ohms ou farads. A faixa larga só barra números que estouram a conta. */
+const positivo = z.number().min(1e-18).max(1e12)
+
+const valor = z.object({ valor: positivo, origem })
+const captador = z.object({
+  tipo: z.literal('captador'),
+  ...base,
+  bobinas: z.array(z.object({ ...base, resistencia: positivo })).min(1),
+  origem,
+  marca: z.string().optional(),
+  condutores: z.literal(2).optional(),
+  polaridadeInvertida: z.boolean().optional(),
+  indutancia: valor.optional(),
+  capacitancia: valor.optional(),
+  cores: z.record(z.string(), z.enum(CORES_DE_FIO)).optional(),
+  observacao: z.string().optional(),
+})
+
+const peca: z.ZodType<Peca> = z.discriminatedUnion('tipo', [
+  captador,
+  z.object({
+    tipo: z.literal('potenciometro'),
+    ...base,
+    resistencia: positivo,
+    curva: z.enum(['linear', 'audio10']),
+    funcao: z.enum(['volume', 'tone', 'outro']),
+    origem,
+    origemCurva: origem,
+  }),
+  z.object({
+    tipo: z.literal('chave'),
+    ...base,
+    terminais: z.array(z.string()),
+    formato: z.enum(['lamina', 'toggle', 'push-pull']).optional(),
+    origem: origem.optional(),
+    posicoes: z
+      .array(z.object({ nome: z.string(), contatos: z.array(z.tuple([z.string(), z.string()])) }))
+      .min(1),
+  }),
+  z.object({ tipo: z.literal('capacitor'), ...base, capacitancia: positivo, origem }),
+  z.object({ tipo: z.literal('resistor'), ...base, resistencia: positivo, origem }),
+  z.object({ tipo: z.literal('jack'), ...base }),
+  z.object({ tipo: z.literal('ponto'), ...base, aterramento: z.boolean().optional() }),
+])
+
+const fio = z.object({ id: z.string(), de: z.string(), para: z.string(), cor: z.enum(CORES_DE_FIO) })
+export type Fio = z.infer<typeof fio>
+
+const projeto = z
+  .object({
+    formato: z.literal('tonelab'),
+    versao: z.literal(1),
+    nome: z.string(),
+    /** 2: peças realistas, com pinos embaixo. Ausente: projeto anterior, a ser rearrumado. */
+    desenho: z.literal(2).optional(),
+    pecas: z.array(peca),
+    posicoes: z.record(z.string(), z.object({ x: z.number(), y: z.number() })),
+    fios: z.array(fio),
+    estado: z.object({
+      chaves: z.record(z.string(), z.number()),
+      giros: z.record(z.string(), z.number()),
+    }),
+    /** Quantas bobinas de cada captador devem soar em cada posição da chave. */
+    objetivo: z
+      .object({ chave: z.string(), linhas: z.array(z.record(z.string(), z.number().int().nonnegative())) })
+      .nullable(),
+  })
+  .superRefine((p, ctx) => {
+    const erro = (message: string) => ctx.addIssue({ code: 'custom', message })
+    if (p.pecas.filter((x) => x.tipo === 'jack').length > 1) erro('O projeto tem mais de um jack.')
+    if (new Set(p.fios.map((f) => f.id)).size !== p.fios.length) erro('Há dois fios com o mesmo id.')
+    try {
+      validarPecasEFios(circuitoDe(p))
+    } catch (e) {
+      if (!(e instanceof ErroDeCircuito)) throw e
+      erro(e.message)
+    }
+  })
+
+export type Projeto = z.infer<typeof projeto>
+export type Objetivo = NonNullable<Projeto['objetivo']>
+
+export function circuitoDe(p: Pick<Projeto, 'pecas' | 'fios'>): Circuito {
+  return { pecas: p.pecas, fios: p.fios.map((f) => [f.de, f.para]) }
+}
+
+/** Descarta chaves e giros que não existem mais ou estão fora da faixa. */
+export function estadoValido(p: Pick<Projeto, 'pecas' | 'estado'>): Projeto['estado'] {
+  const chaves: Record<string, number> = {}
+  const giros: Record<string, number> = {}
+  for (const x of p.pecas) {
+    if (x.tipo === 'chave') {
+      const n = p.estado.chaves[x.id]
+      if (n !== undefined && Number.isInteger(n) && n >= 1 && n <= x.posicoes.length) chaves[x.id] = n
+    } else if (x.tipo === 'potenciometro') {
+      const g = p.estado.giros[x.id]
+      if (g !== undefined && g >= 0 && g <= 1) giros[x.id] = g
+    }
+  }
+  return { chaves, giros }
+}
+
+export class ErroDeArquivo extends Error {
+  override name = 'ErroDeArquivo'
+}
+
+export function lerProjeto(texto: string): Projeto {
+  let dados: unknown
+  try {
+    dados = JSON.parse(texto)
+  } catch {
+    throw new ErroDeArquivo('O arquivo não é um projeto do Tone Lab ou está corrompido.')
+  }
+  if (typeof dados !== 'object' || dados === null || !('formato' in dados) || dados.formato !== 'tonelab') {
+    throw new ErroDeArquivo('O arquivo não é um projeto do Tone Lab.')
+  }
+  if ('versao' in dados && typeof dados.versao === 'number' && dados.versao > 1) {
+    throw new ErroDeArquivo('O arquivo foi salvo por uma versão mais nova do Tone Lab.')
+  }
+  const r = projeto.safeParse(dados)
+  if (!r.success) {
+    const i = r.error.issues[0]!
+    throw new ErroDeArquivo(
+      i.code === 'custom' ? `Projeto inválido: ${i.message}` : `Projeto inválido no campo "${i.path.join('.')}".`,
+    )
+  }
+  return { ...r.data, estado: estadoValido(r.data) }
+}
+
+export const gravarProjeto = (p: Projeto): string => JSON.stringify(p, null, 2)
+
+export const projetoVazio = (): Projeto => ({
+  formato: 'tonelab',
+  versao: 1,
+  nome: 'Novo projeto',
+  desenho: 2,
+  pecas: [],
+  posicoes: {},
+  fios: [],
+  estado: { chaves: {}, giros: {} },
+  objetivo: null,
+})

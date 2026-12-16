@@ -1,0 +1,205 @@
+/**
+ * Contratos do motor de ligação. Nada aqui depende da interface.
+ * Resistências em ohms, capacitâncias em farads.
+ */
+
+export type Selo = 'Fabricante' | 'Medido' | 'Seu' | 'Aproximado'
+
+/** Todo valor elétrico diz de onde veio. */
+export interface Origem {
+  selo: Selo
+  fonte: string
+}
+
+/** Valor elétrico opcional, com a própria origem. */
+export interface Valor {
+  valor: number
+  origem: Origem
+}
+
+/**
+ * Endereço de um terminal.
+ *
+ * | Peça          | Terminais                                            |
+ * |---------------|------------------------------------------------------|
+ * | captador      | `<id>.<bobina>.mais` e `<id>.<bobina>.menos`         |
+ * |               | com 2 condutores, só o primeiro `mais` e o último `menos` |
+ * | potenciometro | `<id>.1` (anti-horário), `<id>.2` (cursor), `<id>.3` |
+ * | chave         | `<id>.<terminal>`                                    |
+ * | capacitor     | `<id>.a` e `<id>.b`                                  |
+ * | resistor      | `<id>.a` e `<id>.b`                                  |
+ * | jack          | `<id>.ponta` e `<id>.manga`                          |
+ * | ponto         | `<id>` (carcaça, emenda, aterramento)                |
+ */
+export type Terminal = string
+
+export interface Bobina {
+  id: string
+  nome: string
+  /** Resistência em corrente contínua. */
+  resistencia: number
+}
+
+/**
+ * Os terminais `mais` e `menos` seguem o SINAL, já contando enrolamento e ímã:
+ * bobinas ligadas no mesmo sentido somam. Trocar os dois fios inverte a fase.
+ */
+export interface Captador {
+  tipo: 'captador'
+  id: string
+  nome: string
+  bobinas: Bobina[]
+  /** Origem da resistência. */
+  origem: Origem
+  marca?: string
+  /** 2: bobinas em série por dentro, sem acesso à emenda. Não faz split. */
+  condutores?: 2
+  /** O sinal sai trocado em relação aos rótulos + e −. Não é o caso do RWRP, que já sai em fase. */
+  polaridadeInvertida?: boolean
+  /** Henries, com todas as bobinas em série. */
+  indutancia?: Valor
+  /** Farads, com todas as bobinas em série. */
+  capacitancia?: Valor
+  /** Cor do fio de cada terminal, sem o id do captador: `a.mais`. */
+  cores?: Record<string, string>
+  observacao?: string
+}
+
+export type CurvaPot = 'linear' | 'audio10'
+
+export interface Potenciometro {
+  tipo: 'potenciometro'
+  id: string
+  nome: string
+  resistencia: number
+  curva: CurvaPot
+  /** Define o que se espera do botão. `outro` (blend etc.) não é verificado. */
+  funcao: 'volume' | 'tone' | 'outro'
+  /** Origem da resistência. */
+  origem: Origem
+  origemCurva: Origem
+}
+
+/** Serve para blade, toggle, push-pull e superswitch: muda só a tabela. */
+export interface Chave {
+  tipo: 'chave'
+  id: string
+  nome: string
+  terminais: string[]
+  /** Só muda o desenho. Ausente: deduzido dos terminais. */
+  formato?: 'lamina' | 'toggle' | 'push-pull'
+  /** De onde veio a tabela de contatos. */
+  origem?: Origem
+  /** Índice 0 = posição 1. Cada contato une dois terminais da própria chave. */
+  posicoes: { nome: string; contatos: [string, string][] }[]
+}
+
+export interface Capacitor {
+  tipo: 'capacitor'
+  id: string
+  nome: string
+  capacitancia: number
+  origem: Origem
+}
+
+export interface Resistor {
+  tipo: 'resistor'
+  id: string
+  nome: string
+  resistencia: number
+  origem: Origem
+}
+
+export interface Jack {
+  tipo: 'jack'
+  id: string
+  nome: string
+}
+
+export interface Ponto {
+  tipo: 'ponto'
+  id: string
+  nome: string
+  /** Carcaças, ponte e blindagem: deve ir à manga do jack. */
+  aterramento?: boolean
+}
+
+export type Peca = Captador | Potenciometro | Chave | Capacitor | Resistor | Jack | Ponto
+
+export interface Circuito {
+  /** Exatamente um jack. */
+  pecas: Peca[]
+  fios: [Terminal, Terminal][]
+}
+
+/** O que a pessoa mexe. Ausente: chave na posição 1, potenciômetro todo aberto. */
+export interface Estado {
+  /** Posição de cada chave, a partir de 1. */
+  chaves?: Record<string, number>
+  /** Giro de cada potenciômetro, de 0 (anti-horário) a 1 (horário). */
+  giros?: Record<string, number>
+}
+
+export interface BobinaTestada {
+  captador: string
+  bobina: string
+  /**
+   * - `ativa`: o sinal chega ao jack (verde).
+   * - `curto`: os dois terminais estão juntos. É o normal de um split.
+   * - `sem-sinal`: não há caminho útil até o jack.
+   */
+  situacao: 'ativa' | 'curto' | 'sem-sinal'
+  /** 1 ou -1 se ativa; 0 se não. Sinais opostos entre ativas = fora de fase. */
+  polaridade: 1 | -1 | 0
+}
+
+/** Fora `volume-fechado`, tudo é avaliado com volumes e tones abertos. */
+export type CodigoDiagnostico =
+  /** Sem som só pela posição de um volume, ou de um botão `outro`. Não é defeito. */
+  | 'volume-fechado'
+  /** O potenciômetro corta o som no máximo em vez de no zero. */
+  | 'potenciometro-invertido'
+  /** O multímetro não lê nada. É aviso, e não erro, se um capacitor em série deixa o sinal passar. */
+  | 'circuito-aberto'
+  /** Ponta e manga unidas pela fiação. */
+  | 'curto-no-jack'
+  /** Há leitura no jack, mas nenhuma bobina chega a ele. */
+  | 'sem-captador'
+  /** O tone zera a saída: capacitor ausente ou em curto. */
+  | 'tone-sem-capacitor'
+  /** O tone escurece no 10 e abre no zero. */
+  | 'tone-invertido'
+  /** Girar o tone não muda nada, em nenhuma posição das chaves. */
+  | 'tone-sem-efeito'
+  /** O volume participa da ligação, mas não cala nenhuma bobina, em nenhuma posição das chaves. */
+  | 'volume-nao-fecha'
+  /** Bobinas ativas com polaridades opostas. Alvos: as que são minoria, ou todas se empatar. */
+  | 'fora-de-fase'
+  /** O aterramento está na ponta do jack: o sinal sai, mas a carcaça vira antena. */
+  | 'jack-invertido'
+  /** Um aterramento que os fios não levam à manga do jack. */
+  | 'terra-solto'
+  /** Terminal cujos fios não chegam a nenhuma outra peça. */
+  | 'terminal-solto'
+
+export interface Diagnostico {
+  codigo: CodigoDiagnostico
+  gravidade: 'erro' | 'aviso' | 'info'
+  /** Frase curta em português, pronta para a tela. */
+  mensagem: string
+  /** Peças ou terminais envolvidos, para destacar no desenho. */
+  alvos: string[]
+}
+
+export interface ResultadoTeste {
+  /** Ohms entre ponta e manga, como no multímetro. `null` = circuito aberto. */
+  leitura: number | null
+  /** Todas as bobinas do circuito, na ordem das peças. */
+  bobinas: BobinaTestada[]
+  diagnosticos: Diagnostico[]
+}
+
+/** Circuito malformado: terminal inexistente, id repetido, valor inválido, jack ausente. */
+export class ErroDeCircuito extends Error {
+  override name = 'ErroDeCircuito'
+}

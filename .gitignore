@@ -1,0 +1,10 @@
+node_modules/
+dist/
+src-tauri/target/
+# material de terceiros: consulta local, nao redistribuir
+referencias/
+
+# uso local
+.claude/
+CLAUDE.md
+PLANO.md

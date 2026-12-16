@@ -1,0 +1,14 @@
+[
+  {
+    "marca": "DiMarzio",
+    "selo": "Fabricante",
+    "fonte": "Diagrama HSH da DiMarzio, 10/2023. Preto e branco vão juntos na emenda; o diagrama não diz qual é de cada bobina",
+    "cores": { "a.mais": "vermelho", "b.menos": "verde" }
+  },
+  {
+    "marca": "Seymour Duncan",
+    "selo": "Aproximado",
+    "fonte": "Premier Guitar, Humbucker Wiring Options, por resumo de busca. Falta conferir no site da marca",
+    "cores": { "a.mais": "preto", "a.menos": "branco", "b.mais": "vermelho", "b.menos": "verde" }
+  }
+]

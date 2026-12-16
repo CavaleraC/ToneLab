@@ -1,0 +1,736 @@
+/**
+ * Motor de teste de uma ligação de guitarra passiva.
+ *
+ * 1. Valida o circuito (lança ErroDeCircuito).
+ * 2. Junta terminais em nós (fios, contatos da chave, resistência exatamente zero).
+ * 3. Faz a análise nodal com a manga como referência: em corrente contínua para a
+ *    leitura do multímetro e em 1 kHz (complexa) para o sinal de cada bobina.
+ * 4. Gera os diagnósticos.
+ */
+import {
+  ErroDeCircuito,
+  type BobinaTestada,
+  type Captador,
+  type Circuito,
+  type Diagnostico,
+  type Estado,
+  type Peca,
+  type ResultadoTeste,
+} from './tipos.ts'
+
+const FREQUENCIA = 1000
+/** Onde o efeito do tone é medido. Sem indutância no modelo, o extremo agudo dá a maior diferença. */
+const AGUDO = 20_000
+const GRAVE = 80
+/** Diferença relativa a partir da qual girar o tone conta como efeito. */
+const MUDANCA = 0.01
+const CARGA_AMPLIFICADOR = 1e6
+const LIMIAR_ABSOLUTO = 1e-6
+const LIMIAR_RELATIVO = 0.01
+
+// ---------------------------------------------------------------- validação
+
+function falha(mensagem: string): never {
+  throw new ErroDeCircuito(mensagem)
+}
+
+function positivo(valor: number): boolean {
+  return Number.isFinite(valor) && valor > 0
+}
+
+/** Inclui os pontos internos que um captador de 2 condutores não deixa soldar. */
+const todosDoCaptador = (c: Captador) => c.bobinas.flatMap((b) => [`${c.id}.${b.id}.mais`, `${c.id}.${b.id}.menos`])
+
+/** Todos os terminais que podem receber fio, em ordem estável. */
+export function terminaisDe(peca: Peca): string[] {
+  switch (peca.tipo) {
+    case 'captador':
+      return peca.condutores === 2
+        ? [`${peca.id}.${peca.bobinas[0]!.id}.mais`, `${peca.id}.${peca.bobinas.at(-1)!.id}.menos`]
+        : todosDoCaptador(peca)
+    case 'potenciometro':
+      return [`${peca.id}.1`, `${peca.id}.2`, `${peca.id}.3`]
+    case 'chave':
+      return peca.terminais.map((t) => `${peca.id}.${t}`)
+    case 'capacitor':
+    case 'resistor':
+      return [`${peca.id}.a`, `${peca.id}.b`]
+    case 'jack':
+      return [`${peca.id}.ponta`, `${peca.id}.manga`]
+    case 'ponto':
+      return [peca.id]
+  }
+}
+
+function validar(circuito: Circuito, estado: Estado | undefined): void {
+  const jacks = circuito.pecas.filter((p) => p.tipo === 'jack')
+  if (jacks.length !== 1) falha(`O circuito precisa ter exatamente um jack (tem ${jacks.length}).`)
+  validarPecasEFios(circuito)
+  validarEstado(circuito, estado)
+}
+
+/** Vale também para um projeto incompleto, ainda sem jack. */
+export function validarPecasEFios(circuito: Circuito): void {
+  const ids = new Set<string>()
+  for (const peca of circuito.pecas) {
+    if (ids.has(peca.id)) falha(`Há duas peças com o mesmo id "${peca.id}".`)
+    ids.add(peca.id)
+
+    if (peca.tipo === 'captador') {
+      const bobinas = new Set<string>()
+      if (peca.bobinas.length === 0) falha(`O captador "${peca.nome}" precisa de ao menos uma bobina.`)
+      for (const b of peca.bobinas) {
+        if (bobinas.has(b.id)) falha(`O captador "${peca.nome}" tem duas bobinas com o id "${b.id}".`)
+        bobinas.add(b.id)
+        if (!positivo(b.resistencia)) {
+          falha(`A resistência da bobina "${b.nome}" do captador "${peca.nome}" deve ser um número maior que zero.`)
+        }
+      }
+    } else if (peca.tipo === 'potenciometro' || peca.tipo === 'resistor') {
+      if (!positivo(peca.resistencia)) falha(`A resistência de "${peca.nome}" deve ser um número maior que zero.`)
+    } else if (peca.tipo === 'capacitor') {
+      if (!positivo(peca.capacitancia)) falha(`A capacitância de "${peca.nome}" deve ser um número maior que zero.`)
+    } else if (peca.tipo === 'chave') {
+      const terminais = new Set<string>()
+      for (const t of peca.terminais) {
+        if (terminais.has(t)) falha(`A chave "${peca.nome}" tem dois terminais com o id "${t}".`)
+        terminais.add(t)
+      }
+      if (peca.posicoes.length < 1) falha(`A chave "${peca.nome}" precisa de ao menos uma posição.`)
+      for (const posicao of peca.posicoes) {
+        for (const contato of posicao.contatos) {
+          for (const t of contato) {
+            if (!terminais.has(t)) {
+              falha(`A posição "${posicao.nome}" da chave "${peca.nome}" usa o terminal "${t}", que não existe.`)
+            }
+          }
+        }
+      }
+    }
+  }
+
+  const terminais = new Set<string>()
+  for (const t of circuito.pecas.flatMap(terminaisDe)) {
+    if (terminais.has(t)) falha(`Há dois terminais com o mesmo endereço "${t}".`)
+    terminais.add(t)
+  }
+  for (const fio of circuito.fios) {
+    for (const t of fio) {
+      if (!terminais.has(t)) falha(`Um fio usa o terminal "${t}", que não existe.`)
+    }
+  }
+
+}
+
+function validarEstado(circuito: Circuito, estado: Estado | undefined): void {
+  for (const [id, posicao] of Object.entries(estado?.chaves ?? {})) {
+    const chave = circuito.pecas.find((p) => p.id === id)
+    if (chave?.tipo !== 'chave') falha(`O estado menciona a chave "${id}", que não existe.`)
+    if (!Number.isInteger(posicao) || posicao < 1 || posicao > chave.posicoes.length) {
+      falha(`A chave "${chave.nome}" tem posições de 1 a ${chave.posicoes.length}; recebeu ${posicao}.`)
+    }
+  }
+  for (const [id, giro] of Object.entries(estado?.giros ?? {})) {
+    const pot = circuito.pecas.find((p) => p.id === id)
+    if (pot?.tipo !== 'potenciometro') falha(`O estado menciona o potenciômetro "${id}", que não existe.`)
+    if (!Number.isFinite(giro) || giro < 0 || giro > 1) {
+      falha(`O giro de "${pot.nome}" deve estar entre 0 e 1; recebeu ${giro}.`)
+    }
+  }
+}
+
+// ------------------------------------------------------------------ números complexos
+
+interface Complexo {
+  re: number
+  im: number
+}
+
+const ZERO: Complexo = { re: 0, im: 0 }
+const soma = (a: Complexo, b: Complexo): Complexo => ({ re: a.re + b.re, im: a.im + b.im })
+const sub = (a: Complexo, b: Complexo): Complexo => ({ re: a.re - b.re, im: a.im - b.im })
+const mul = (a: Complexo, b: Complexo): Complexo => ({
+  re: a.re * b.re - a.im * b.im,
+  im: a.re * b.im + a.im * b.re,
+})
+const modulo2 = (a: Complexo) => a.re * a.re + a.im * a.im
+const div = (a: Complexo, b: Complexo): Complexo => {
+  const d = modulo2(b)
+  return { re: (a.re * b.re + a.im * b.im) / d, im: (a.im * b.re - a.re * b.im) / d }
+}
+
+/** Eliminação de Gauss com pivô parcial. `a` é n x n e `b` tem n entradas. */
+function resolverSistema(a: Complexo[][], b: Complexo[]): Complexo[] {
+  const n = b.length
+  for (let col = 0; col < n; col++) {
+    let melhor = col
+    for (let i = col + 1; i < n; i++) {
+      if (modulo2(a[i]![col]!) > modulo2(a[melhor]![col]!)) melhor = i
+    }
+    ;[a[col], a[melhor]] = [a[melhor]!, a[col]!]
+    ;[b[col], b[melhor]] = [b[melhor]!, b[col]!]
+    const pivo = a[col]![col]!
+    for (let i = col + 1; i < n; i++) {
+      const fator = div(a[i]![col]!, pivo)
+      if (fator.re === 0 && fator.im === 0) continue
+      for (let j = col; j < n; j++) a[i]![j] = sub(a[i]![j]!, mul(fator, a[col]![j]!))
+      b[i] = sub(b[i]!, mul(fator, b[col]!))
+    }
+  }
+  const x: Complexo[] = new Array(n)
+  for (let i = n - 1; i >= 0; i--) {
+    let resto = b[i]!
+    for (let j = i + 1; j < n; j++) resto = sub(resto, mul(a[i]![j]!, x[j]!))
+    x[i] = div(resto, a[i]![i]!)
+  }
+  return x
+}
+
+// ------------------------------------------------------------------ nós
+
+class UniaoBusca {
+  private pai: number[] = []
+  criar(): number {
+    this.pai.push(this.pai.length)
+    return this.pai.length - 1
+  }
+  raiz(i: number): number {
+    while (this.pai[i] !== i) {
+      this.pai[i] = this.pai[this.pai[i]!]!
+      i = this.pai[i]!
+    }
+    return i
+  }
+  unir(a: number, b: number): void {
+    this.pai[this.raiz(a)] = this.raiz(b)
+  }
+}
+
+/** Fração da resistência total entre os terminais 1 e 2. Exata nos extremos. */
+function fracaoDoGiro(curva: 'linear' | 'audio10', giro: number): number {
+  if (giro <= 0) return 0
+  if (giro >= 1) return 1
+  return curva === 'linear' ? giro : (Math.pow(81, giro) - 1) / 80
+}
+
+interface Elemento {
+  a: number
+  b: number
+  /** Admitância (S). */
+  y: Complexo
+}
+
+interface Bancada {
+  /** Nó (raiz) de cada terminal. */
+  no: (terminal: string) => number
+  /** Resistências e bobinas: conduzem em corrente contínua. */
+  resistivos: Elemento[]
+  capacitores: { a: number; b: number; capacitancia: number }[]
+  bobinas: {
+    captador: string
+    bobina: string
+    mais: number
+    menos: number
+    resistencia: number
+  }[]
+}
+
+/** Resolve os nós para um estado: posições das chaves e giros dos potenciômetros. */
+function montar(
+  circuito: Circuito,
+  chaves: Record<string, number>,
+  giros: Record<string, number>,
+  /** Deixa este potenciômetro de fora, para medir o efeito dele. */
+  semPot?: string,
+): Bancada {
+  const uf = new UniaoBusca()
+  const indice = new Map<string, number>()
+  for (const peca of circuito.pecas) {
+    for (const t of peca.tipo === 'captador' ? todosDoCaptador(peca) : terminaisDe(peca)) indice.set(t, uf.criar())
+  }
+  const idx = (t: string) => indice.get(t)!
+
+  for (const [a, b] of circuito.fios) uf.unir(idx(a), idx(b))
+
+  // Resistências em ohms; as exatamente zero viram o mesmo nó.
+  const pendentes: { a: string; b: string; resistencia: number }[] = []
+  const comResistencia = (a: string, b: string, resistencia: number) => {
+    if (resistencia === 0) uf.unir(idx(a), idx(b))
+    else pendentes.push({ a, b, resistencia })
+  }
+
+  const bobinasPendentes: { captador: string; bobina: string; mais: string; menos: string; resistencia: number }[] = []
+  const capacitoresPendentes: { a: string; b: string; capacitancia: number }[] = []
+
+  for (const peca of circuito.pecas) {
+    if (peca.tipo === 'chave') {
+      const posicao = peca.posicoes[(chaves[peca.id] ?? 1) - 1]!
+      for (const [x, y] of posicao.contatos) uf.unir(idx(`${peca.id}.${x}`), idx(`${peca.id}.${y}`))
+    } else if (peca.tipo === 'potenciometro') {
+      if (peca.id === semPot) continue
+      const f = fracaoDoGiro(peca.curva, giros[peca.id] ?? 1)
+      comResistencia(`${peca.id}.1`, `${peca.id}.2`, peca.resistencia * f)
+      comResistencia(`${peca.id}.2`, `${peca.id}.3`, peca.resistencia * (1 - f))
+    } else if (peca.tipo === 'resistor') {
+      comResistencia(`${peca.id}.a`, `${peca.id}.b`, peca.resistencia)
+    } else if (peca.tipo === 'capacitor') {
+      capacitoresPendentes.push({ a: `${peca.id}.a`, b: `${peca.id}.b`, capacitancia: peca.capacitancia })
+    } else if (peca.tipo === 'captador') {
+      if (peca.condutores === 2) {
+        peca.bobinas.slice(1).forEach((b, i) => {
+          uf.unir(idx(`${peca.id}.${peca.bobinas[i]!.id}.menos`), idx(`${peca.id}.${b.id}.mais`))
+        })
+      }
+      const [mais, menos] = peca.polaridadeInvertida ? ['menos', 'mais'] : ['mais', 'menos']
+      for (const b of peca.bobinas) {
+        bobinasPendentes.push({
+          captador: peca.id,
+          bobina: b.id,
+          mais: `${peca.id}.${b.id}.${mais}`,
+          menos: `${peca.id}.${b.id}.${menos}`,
+          resistencia: b.resistencia,
+        })
+      }
+    }
+  }
+
+  const no = (t: string) => uf.raiz(idx(t))
+  const condutancia = (r: number): Complexo => ({ re: 1 / r, im: 0 })
+  return {
+    no,
+    resistivos: [
+      ...pendentes.map((p) => ({ a: no(p.a), b: no(p.b), y: condutancia(p.resistencia) })),
+      ...bobinasPendentes.map((p) => ({ a: no(p.mais), b: no(p.menos), y: condutancia(p.resistencia) })),
+    ],
+    capacitores: capacitoresPendentes.map((c) => ({ a: no(c.a), b: no(c.b), capacitancia: c.capacitancia })),
+    bobinas: bobinasPendentes.map((p) => ({
+      captador: p.captador,
+      bobina: p.bobina,
+      mais: no(p.mais),
+      menos: no(p.menos),
+      resistencia: p.resistencia,
+    })),
+  }
+}
+
+/**
+ * Análise nodal com `referencia` a 0 V. Só entram os elementos ligados à
+ * referência (direta ou indiretamente), então a matriz nunca é singular.
+ * Devolve a tensão de cada nó, ou `null` para nó fora do componente da referência.
+ */
+function analisar(
+  elementos: Elemento[],
+  referencia: number,
+  injecoes: { no: number; corrente: Complexo }[],
+): (no: number) => Complexo | null {
+  const uteis = elementos.filter((e) => e.a !== e.b)
+
+  const vizinhos = new Map<number, number[]>()
+  const ligar = (x: number, y: number) => {
+    if (!vizinhos.has(x)) vizinhos.set(x, [])
+    vizinhos.get(x)!.push(y)
+  }
+  for (const e of uteis) {
+    ligar(e.a, e.b)
+    ligar(e.b, e.a)
+  }
+
+  // Componente conexo da referência.
+  const visitados = new Set<number>([referencia])
+  const fila = [referencia]
+  while (fila.length > 0) {
+    const atual = fila.pop()!
+    for (const v of vizinhos.get(atual) ?? []) {
+      if (!visitados.has(v)) {
+        visitados.add(v)
+        fila.push(v)
+      }
+    }
+  }
+
+  const incognitas = [...visitados].filter((n) => n !== referencia)
+  const posicao = new Map(incognitas.map((n, i) => [n, i]))
+  const n = incognitas.length
+  const a: Complexo[][] = Array.from({ length: n }, () => Array.from({ length: n }, () => ZERO))
+  const b: Complexo[] = Array.from({ length: n }, () => ZERO)
+
+  for (const e of uteis) {
+    if (!visitados.has(e.a)) continue
+    const i = posicao.get(e.a)
+    const j = posicao.get(e.b)
+    if (i !== undefined) a[i]![i] = soma(a[i]![i]!, e.y)
+    if (j !== undefined) a[j]![j] = soma(a[j]![j]!, e.y)
+    if (i !== undefined && j !== undefined) {
+      a[i]![j] = sub(a[i]![j]!, e.y)
+      a[j]![i] = sub(a[j]![i]!, e.y)
+    }
+  }
+  for (const inj of injecoes) {
+    const i = posicao.get(inj.no)
+    if (i !== undefined) b[i] = soma(b[i]!, inj.corrente)
+  }
+
+  const x = resolverSistema(a, b)
+  return (no) => {
+    if (no === referencia) return ZERO
+    const i = posicao.get(no)
+    return i === undefined ? null : x[i]!
+  }
+}
+
+// ------------------------------------------------------------------ medições
+
+interface Ligacoes {
+  ponta: string
+  manga: string
+}
+
+/** Ohms entre ponta e manga em corrente contínua; `null` se aberto. */
+function lerMultimetro(banca: Bancada, lig: Ligacoes): number | null {
+  const ponta = banca.no(lig.ponta)
+  const manga = banca.no(lig.manga)
+  if (ponta === manga) return 0
+  const tensao = analisar(banca.resistivos, manga, [{ no: ponta, corrente: { re: 1, im: 0 } }])
+  return tensao(ponta)?.re ?? null
+}
+
+/** Resposta complexa no jack para cada bobina, com 1 V em uma por vez. */
+function medirSinais(banca: Bancada, lig: Ligacoes, frequencia: number): { curto: boolean; resposta: Complexo }[] {
+  const ponta = banca.no(lig.ponta)
+  const manga = banca.no(lig.manga)
+  const omega = 2 * Math.PI * frequencia
+
+  const elementos: Elemento[] = [
+    ...banca.resistivos,
+    ...banca.capacitores.map((c) => ({ a: c.a, b: c.b, y: { re: 0, im: omega * c.capacitancia } })),
+    { a: ponta, b: manga, y: { re: 1 / CARGA_AMPLIFICADOR, im: 0 } },
+  ]
+
+  return banca.bobinas.map((bobina) => {
+    if (bobina.mais === bobina.menos) return { curto: true, resposta: ZERO }
+    const corrente = { re: 1 / bobina.resistencia, im: 0 }
+    const tensao = analisar(elementos, manga, [
+      { no: bobina.mais, corrente },
+      { no: bobina.menos, corrente: { re: -corrente.re, im: 0 } },
+    ])
+    return { curto: false, resposta: tensao(ponta) ?? ZERO }
+  })
+}
+
+// ------------------------------------------------------------------ função principal
+
+interface Medida {
+  leitura: number | null
+  /** Módulo e sinal da resposta de cada bobina no jack. */
+  respostas: Complexo[]
+  bobinas: BobinaTestada[]
+  ativas: number[]
+}
+
+type Pot = Extract<Peca, { tipo: 'potenciometro' }>
+
+export function testar(circuito: Circuito, estado?: Estado): ResultadoTeste {
+  validar(circuito, estado)
+
+  const jack = circuito.pecas.find((p) => p.tipo === 'jack')!
+  const lig: Ligacoes = { ponta: `${jack.id}.ponta`, manga: `${jack.id}.manga` }
+  const chaves = estado?.chaves ?? {}
+  const giros = estado?.giros ?? {}
+  const medir = (g: Record<string, number>, op: Opcoes = {}) =>
+    medirTudo(circuito, lig, op.chaves ?? chaves, g, op.semPot, op.frequencia)
+
+  const atual = medir(giros)
+
+  // Os defeitos são procurados com volumes e tones abertos. Assim um volume em 0
+  // não esconde um erro de ligação, nem é confundido com um.
+  const todos = circuito.pecas.filter((p): p is Pot => p.tipo === 'potenciometro')
+  const pots = todos.filter((p) => p.funcao !== 'outro')
+  const volumes = pots.filter((p) => p.funcao === 'volume')
+  const tones = pots.filter((p) => p.funcao === 'tone')
+  const outros = todos.filter((p) => p.funcao === 'outro')
+  let abertos: Record<string, number> = { ...giros, ...todosEm(pots, 1) }
+  let base = medir(abertos)
+  // Um botão `outro` fica onde está, a menos que seja ele quem corta o som.
+  if (base.ativas.length === 0 && outros.length > 0) {
+    const noMeio = { ...abertos, ...todosEm(outros, 0.5) }
+    const teste = medir(noMeio)
+    if (teste.ativas.length > 0) [abertos, base] = [noMeio, teste]
+  }
+
+  const nomes = circuito.pecas.flatMap((p) =>
+    p.tipo === 'captador'
+      ? p.bobinas.map((b) => ({ id: `${p.id}.${b.id}`, captador: p.id, nome: p.bobinas.length > 1 ? `${p.nome} (${b.nome})` : p.nome }))
+      : [],
+  )
+  const diagnosticos: Diagnostico[] = []
+  const avisar = (
+    codigo: Diagnostico['codigo'],
+    gravidade: Diagnostico['gravidade'],
+    mensagem: string,
+    alvos: string[],
+  ) => diagnosticos.push({ codigo, gravidade, mensagem, alvos })
+
+  // Botão que corta o som: normal, desde que abri-lo traga o som de volta.
+  if (atual.ativas.length === 0 && base.ativas.length > 0) {
+    const suspeitos = [...volumes.filter((p) => giros[p.id] === 0), ...outros]
+    const sozinhos = suspeitos.filter((p) => medir({ ...giros, [p.id]: abertos[p.id] ?? 1 }).ativas.length > 0)
+    const alvos = sozinhos.length > 0 ? sozinhos : suspeitos
+    if (alvos.length > 0) {
+      avisar(
+        'volume-fechado',
+        'info',
+        alvos.every((p) => p.funcao === 'volume')
+          ? `Sem som porque o volume está no zero: ${listar(alvos)}.`
+          : `Sem som pela posição do botão: ${listar(alvos)}.`,
+        alvos.map((p) => p.id),
+      )
+    }
+  }
+
+  // Invertido: ir para o zero traz bobinas que estavam mudas no máximo.
+  let invertidos = pots.filter((p) => medir({ ...abertos, [p.id]: 0 }).ativas.length > base.ativas.length)
+  if (invertidos.length === 0 && base.ativas.length === 0) {
+    // Dois ou mais invertidos escondem um ao outro. Acusa o menor grupo que traz som.
+    invertidos =
+      grupos(volumes).find((g) => medir({ ...abertos, ...todosEm(g, 0) }).ativas.length > 0) ?? []
+  }
+  if (invertidos.length > 0) {
+    avisar(
+      'potenciometro-invertido',
+      'erro',
+      `Ligado ao contrário, corta o som no máximo: ${listar(invertidos)}. Troque os fios dos terminais 1 e 3.`,
+      invertidos.map((p) => p.id),
+    )
+  }
+
+  if (base.ativas.length === 0 && invertidos.length === 0) {
+    if (base.leitura === null) {
+      avisar('circuito-aberto', 'erro', 'Circuito aberto: não há caminho entre a ponta e a manga do jack.', [jack.id])
+    } else if (base.leitura === 0) {
+      avisar('curto-no-jack', 'erro', 'Curto: a ponta do jack está ligada à manga pela fiação.', [jack.id])
+    } else {
+      avisar('sem-captador', 'erro', 'Nenhuma bobina chega ao jack.', [...new Set(nomes.map((n) => n.captador))])
+    }
+  } else if (base.ativas.length > 0 && base.leitura === null) {
+    avisar(
+      'circuito-aberto',
+      'aviso',
+      'O multímetro não lê nada porque há um capacitor em série, mas o sinal passa.',
+      [jack.id],
+    )
+  }
+
+  // Com capacitor, o tone nunca zera a resistência lida no jack.
+  if (base.leitura !== 0) {
+    const semCapacitor = pots.filter((p) => p.funcao === 'tone' && medir({ ...abertos, [p.id]: 0 }).leitura === 0)
+    if (semCapacitor.length > 0) {
+      avisar(
+        'tone-sem-capacitor',
+        'erro',
+        `Corta todo o som no zero: ${listar(semCapacitor)}. Falta o capacitor ou ele está em curto.`,
+        semCapacitor.map((p) => p.id),
+      )
+    }
+  }
+
+  const ilhas = agruparFios(circuito)
+  const soltos = terminaisSoltos(circuito, ilhas)
+
+  // Volume e tone são julgados em todas as posições das chaves: um captador
+  // desligado pela chave deixa o botão dele sem função só naquela posição.
+  const cenarios = variarChaves(circuito, chaves)
+    .map((c) => ({ chaves: c, aberto: medir(abertos, { chaves: c }) }))
+    .filter((c) => c.aberto.ativas.length > 0)
+
+  const naoFecham = volumes.filter((p) => {
+    if (invertidos.includes(p)) return false
+    let participa = false
+    for (const { chaves: c, aberto } of cenarios) {
+      const fechado = medir({ ...abertos, [p.id]: 0 }, { chaves: c })
+      if (aberto.ativas.some((i) => !fechado.ativas.includes(i))) return false
+      const semEle = medir(abertos, { chaves: c, semPot: p.id })
+      participa ||= semEle.respostas.some((r, i) => Math.sqrt(modulo2(sub(r, aberto.respostas[i]!))) > 1e-9)
+    }
+    return participa
+  })
+  if (naoFecham.length > 0) {
+    avisar(
+      'volume-nao-fecha',
+      'aviso',
+      `Não corta o som no zero: ${listar(naoFecham)}. Confira o fio de terra e a saída no terminal do meio.`,
+      naoFecham.map((p) => p.id),
+    )
+  }
+
+  const efeitos = tones
+    .filter((p) => !invertidos.includes(p))
+    .map((p) => ({ p, efeito: efeitoDoTone(p.id) }))
+  const aoContrario = efeitos.filter((e) => e.efeito === 'invertido').map((e) => e.p)
+  if (aoContrario.length > 0) {
+    avisar(
+      'tone-invertido',
+      'aviso',
+      `Escurece no 10 e abre no zero: ${listar(aoContrario)}. Troque o fio do terminal 3 pelo 1.`,
+      aoContrario.map((p) => p.id),
+    )
+  }
+  const semEfeito = efeitos.filter((e) => e.efeito === 'nenhum').map((e) => e.p)
+  // Com terminal solto, a causa já está dita.
+  if (semEfeito.length > 0 && soltos.length === 0 && cenarios.length > 0) {
+    avisar(
+      'tone-sem-efeito',
+      'aviso',
+      `Não muda o som: ${listar(semEfeito)}. O capacitor deve ir do tone ao terra.`,
+      semEfeito.map((p) => p.id),
+    )
+  }
+
+  function efeitoDoTone(id: string): 'normal' | 'invertido' | 'nenhum' {
+    const nivel = (c: Record<string, number>, giro: number, frequencia: number) =>
+      Math.max(...medir({ ...abertos, [id]: giro }, { chaves: c, frequencia }).respostas.map((r) => Math.sqrt(modulo2(r))))
+    let efeito: 'normal' | 'nenhum' = 'nenhum'
+    for (const { chaves: c } of cenarios) {
+      const agudo = nivel(c, 0, AGUDO) / nivel(c, 1, AGUDO)
+      if (agudo > 1 + MUDANCA) return 'invertido'
+      const grave = nivel(c, 0, GRAVE) / nivel(c, 1, GRAVE)
+      if (agudo < 1 - MUDANCA || Math.abs(grave - 1) > MUDANCA) efeito = 'normal'
+    }
+    return efeito
+  }
+
+  const { bobinas, ativas } = atual.ativas.length > 0 ? atual : base
+  const positivas = ativas.filter((i) => bobinas[i]!.polaridade === 1)
+  const negativas = ativas.filter((i) => bobinas[i]!.polaridade === -1)
+  if (positivas.length > 0 && negativas.length > 0) {
+    const empate = positivas.length === negativas.length
+    const alvos = empate ? ativas : positivas.length < negativas.length ? positivas : negativas
+    const quem = listar(alvos.map((i) => nomes[i]!))
+    avisar(
+      'fora-de-fase',
+      'aviso',
+      empate
+        ? `Fora de fase entre si: ${quem}. Inverta os dois fios de um dos lados.`
+        : `Fora de fase em relação às outras: ${quem}. Inverta os dois fios.`,
+      alvos.map((i) => nomes[i]!.id),
+    )
+  }
+
+  const aterramentos = circuito.pecas.filter((p) => p.tipo === 'ponto' && p.aterramento)
+  const naPonta = aterramentos.filter((p) => ilhas(p.id).has(lig.ponta) && !ilhas(p.id).has(lig.manga))
+  if (naPonta.length > 0) {
+    avisar('jack-invertido', 'erro', 'O terra está na ponta do jack. Troque os dois fios do jack.', [jack.id])
+  }
+
+  const semManga = aterramentos.filter((p) => !naPonta.includes(p) && !ilhas(p.id).has(lig.manga))
+  if (semManga.length > 0) {
+    avisar('terra-solto', 'aviso', `Não chega à manga do jack: ${listar(semManga)}.`, semManga.map((p) => p.id))
+  }
+
+  if (soltos.length > 0) {
+    avisar('terminal-solto', 'aviso', `Sem ligação: ${soltos.slice(0, 4).map((s) => s.nome).join('; ')}${soltos.length > 4 ? ` e mais ${soltos.length - 4}` : ''}.`, soltos.map((s) => s.id))
+  }
+
+  return { leitura: atual.leitura, bobinas: atual.bobinas, diagnosticos }
+}
+
+interface Opcoes {
+  chaves?: Record<string, number>
+  semPot?: string
+  frequencia?: number
+}
+
+const todosEm = (pots: Pot[], giro: number) => Object.fromEntries(pots.map((p) => [p.id, giro]))
+
+/** Todos os grupos de 2 ou mais, do menor para o maior. Acima de 6, só o conjunto inteiro. */
+function grupos(pots: Pot[]): Pot[][] {
+  if (pots.length > 6) return [pots]
+  return Array.from({ length: 2 ** pots.length }, (_, mascara) => pots.filter((_, i) => mascara & (1 << i)))
+    .filter((g) => g.length > 1)
+    .sort((a, b) => a.length - b.length)
+}
+
+/** A combinação atual e todas as que mudam uma chave só. */
+function variarChaves(circuito: Circuito, atuais: Record<string, number>): Record<string, number>[] {
+  const outras = circuito.pecas.flatMap((p) =>
+    p.tipo === 'chave'
+      ? p.posicoes.flatMap((_, i) => (i + 1 === (atuais[p.id] ?? 1) ? [] : [{ ...atuais, [p.id]: i + 1 }]))
+      : [],
+  )
+  return [atuais, ...outras]
+}
+
+const listar = (itens: { nome: string }[]) => itens.map((i) => i.nome).join(', ')
+
+function medirTudo(
+  circuito: Circuito,
+  lig: Ligacoes,
+  chaves: Record<string, number>,
+  giros: Record<string, number>,
+  semPot?: string,
+  frequencia = FREQUENCIA,
+): Medida {
+  const banca = montar(circuito, chaves, giros, semPot)
+  const sinais = medirSinais(banca, lig, frequencia)
+  const modulos = sinais.map((s) => Math.sqrt(modulo2(s.resposta)))
+  const minimo = LIMIAR_RELATIVO * Math.max(0, ...modulos)
+  const bobinas = sinais.map(({ curto, resposta }, i): BobinaTestada => {
+    const { captador, bobina } = banca.bobinas[i]!
+    if (curto) return { captador, bobina, situacao: 'curto', polaridade: 0 }
+    if (modulos[i]! > LIMIAR_ABSOLUTO && modulos[i]! >= minimo) {
+      return { captador, bobina, situacao: 'ativa', polaridade: resposta.re < 0 ? -1 : 1 }
+    }
+    return { captador, bobina, situacao: 'sem-sinal', polaridade: 0 }
+  })
+  return {
+    leitura: lerMultimetro(banca, lig),
+    respostas: sinais.map((s) => s.resposta),
+    bobinas,
+    ativas: bobinas.flatMap((b, i) => (b.situacao === 'ativa' ? [i] : [])),
+  }
+}
+
+/** Terminais unidos só pelos fios, sem contar chaves nem potenciômetros. */
+function agruparFios(circuito: Circuito): (terminal: string) => Set<string> {
+  const uf = new UniaoBusca()
+  const indice = new Map(circuito.pecas.flatMap(terminaisDe).map((t) => [t, uf.criar()]))
+  for (const [a, b] of circuito.fios) uf.unir(indice.get(a)!, indice.get(b)!)
+  const grupos = new Map<number, Set<string>>()
+  for (const [t, i] of indice) {
+    const raiz = uf.raiz(i)
+    if (!grupos.has(raiz)) grupos.set(raiz, new Set())
+    grupos.get(raiz)!.add(t)
+  }
+  return (t) => grupos.get(uf.raiz(indice.get(t)!))!
+}
+
+/**
+ * Terminal solto: seus fios não chegam a nenhuma outra peça. Pontos de emenda não
+ * contam como peça, nem o outro terminal da mesma bobina. Um potenciômetro pode
+ * ter um terminal livre, mas não dois.
+ */
+function terminaisSoltos(
+  circuito: Circuito,
+  ilhas: (terminal: string) => Set<string>,
+): { id: string; nome: string }[] {
+  const pontos = new Set(circuito.pecas.filter((p) => p.tipo === 'ponto').map((p) => p.id))
+  const isolado = (t: string, proprios: string[]) =>
+    [...ilhas(t)].every((x) => x === t || pontos.has(x) || proprios.includes(x))
+
+  return circuito.pecas.flatMap((p) => {
+    if (p.tipo === 'captador' && p.condutores === 2) {
+      const par = terminaisDe(p)
+      return par.filter((t) => isolado(t, par)).map((id) => ({ id, nome: `${p.nome} ${id.endsWith('.mais') ? '+' : '−'}` }))
+    }
+    if (p.tipo === 'captador') {
+      return p.bobinas.flatMap((b) => {
+        const par = [`${p.id}.${b.id}.mais`, `${p.id}.${b.id}.menos`]
+        const nome = p.bobinas.length > 1 ? `${p.nome} (${b.nome})` : p.nome
+        return par.filter((t) => isolado(t, par)).map((id) => ({ id, nome: `${nome} ${id.endsWith('.mais') ? '+' : '−'}` }))
+      })
+    }
+    if (p.tipo === 'chave' || p.tipo === 'ponto') return []
+    const livres = terminaisDe(p).filter((t) => isolado(t, []))
+    if (p.tipo === 'potenciometro' && livres.length < 2) return []
+    return livres.map((id) => ({ id, nome: `${p.nome}, terminal ${id.split('.').at(-1)}` }))
+  })
+}

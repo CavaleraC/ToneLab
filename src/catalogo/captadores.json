@@ -1,0 +1,7 @@
+[
+  { "modelo": "Seymour Duncan JB", "marca": "Seymour Duncan", "formato": "humbucker", "resistencia": 16430, "indutancia": 8.33, "selo": "Medido", "fonte": "UIUC Physics 406" },
+  { "modelo": "Seymour Duncan '59", "marca": "Seymour Duncan", "formato": "humbucker", "resistencia": 7270, "indutancia": 3.91, "selo": "Medido", "fonte": "UIUC Physics 406" },
+  { "modelo": "DiMarzio Tone Zone", "marca": "DiMarzio", "formato": "humbucker", "resistencia": 16990, "indutancia": 8.88, "selo": "Medido", "fonte": "UIUC Physics 406" },
+  { "modelo": "DiMarzio Air Norton", "marca": "DiMarzio", "formato": "humbucker", "resistencia": 12490, "indutancia": 6.28, "selo": "Medido", "fonte": "UIUC Physics 406" },
+  { "modelo": "Seymour Duncan Alnico Pro II Strat", "marca": "Seymour Duncan", "formato": "single", "resistencia": 6450, "indutancia": 2.74, "selo": "Medido", "fonte": "UIUC Physics 406" }
+]

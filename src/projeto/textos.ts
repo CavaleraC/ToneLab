@@ -1,0 +1,50 @@
+import type { BobinaTestada, Peca } from '../motor/tipos.ts'
+
+const decimal = (n: number) => n.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+
+export function formatarOhms(ohms: number | null): string {
+  if (ohms === null) return 'Aberto'
+  if (ohms < 999.5) return `${Math.round(ohms)} Ω`
+  return ohms < 999_995 ? `${decimal(ohms / 1000)} kΩ` : `${decimal(ohms / 1e6)} MΩ`
+}
+
+const curto = (n: number) => n.toLocaleString('pt-BR', { maximumFractionDigits: 2 })
+export const formatarCapacitancia = (f: number) => (f < 1e-9 ? `${curto(f * 1e12)} pF` : `${curto(f * 1e9)} nF`)
+/** Valor nominal de uma peça, sem casas sobrando. */
+export const formatarResistencia = (ohms: number) =>
+  ohms < 1000 ? `${curto(ohms)} Ω` : ohms < 1e6 ? `${curto(ohms / 1000)} kΩ` : `${curto(ohms / 1e6)} MΩ`
+
+/** Bobinas ativas por captador, na ordem das peças. */
+export function contarAtivas(bobinas: BobinaTestada[]): Map<string, number> {
+  const n = new Map<string, number>()
+  for (const b of bobinas) if (b.situacao === 'ativa') n.set(b.captador, (n.get(b.captador) ?? 0) + 1)
+  return n
+}
+
+export function descreverAtivas(pecas: Peca[], bobinas: BobinaTestada[]): string {
+  const partes = [...contarAtivas(bobinas)].map(([id, n]) => {
+    const c = pecas.find((p) => p.id === id)
+    const total = c?.tipo === 'captador' ? c.bobinas.length : n
+    return `${c?.nome ?? id}${n < total ? ' (uma bobina)' : ''}`
+  })
+  return partes.join(' + ') || 'Nenhuma bobina'
+}
+
+export function nomeDoTerminal(pecas: Peca[], terminal: string): string {
+  const partes = terminal.split('.')
+  const p = pecas.find((x) => x.id === partes[0])
+  if (!p) return terminal
+  if (p.tipo === 'ponto') return p.nome
+  const fim = partes.at(-1)!
+  if (p.tipo !== 'captador') return `${p.nome} ${fim}`
+  const bobina = p.bobinas.length > 1 && p.condutores !== 2 ? `, ${p.bobinas.find((b) => b.id === partes[1])?.nome.toLowerCase()}` : ''
+  return `${p.nome}${bobina} ${fim === 'mais' ? '+' : '−'}`
+}
+
+/** Aceita vírgula ou ponto decimal. `null` se não for um número de 0,000001 a 1.000.000. */
+export function lerNumero(texto: string): number | null {
+  const t = texto.trim().replace(',', '.')
+  if (!/^\d*\.?\d+$/.test(t)) return null
+  const n = Number(t)
+  return n >= 1e-6 && n <= 1e6 ? n : null
+}

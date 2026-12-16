@@ -1,0 +1,58 @@
+import { testar } from '../motor/testar.ts'
+import type { Chave, ResultadoTeste } from '../motor/tipos.ts'
+import { circuitoDe, estadoValido, type Projeto } from './esquema.ts'
+import { contarAtivas } from './textos.ts'
+
+/** A primeira chave que não seja push-pull comanda a barra de posições e o objetivo. */
+export const chavePrincipal = (p: Pick<Projeto, 'pecas'>): Chave | undefined =>
+  p.pecas.find((x): x is Chave => x.tipo === 'chave' && x.formato !== 'push-pull') ??
+  p.pecas.find((x): x is Chave => x.tipo === 'chave')
+
+export interface LinhaPosicao {
+  numero: number
+  resultado: ResultadoTeste
+  /** `null` se não há objetivo para a posição. Lista vazia = bateu. */
+  faltas: string[] | null
+}
+
+/** Testa cada posição com volume e tone no 10. Botões `outro` ficam onde estão. */
+export function testarPosicoes(p: Projeto): LinhaPosicao[] {
+  const principal = chavePrincipal(p)
+  const circuito = circuitoDe(p)
+  const { chaves: outras, giros: todos } = estadoValido(p)
+  const giros = Object.fromEntries(
+    p.pecas.flatMap((x) =>
+      x.tipo === 'potenciometro' && x.funcao === 'outro' && todos[x.id] !== undefined ? [[x.id, todos[x.id]!]] : [],
+    ),
+  )
+  // O objetivo descreve a guitarra com os push-pulls abaixados.
+  const puxado = p.pecas.some((x) => x.tipo === 'chave' && x.id !== principal?.id && x.formato === 'push-pull' && (outras[x.id] ?? 1) !== 1)
+  return Array.from({ length: principal?.posicoes.length ?? 1 }, (_, i) => {
+    const resultado = testar(circuito, { chaves: principal ? { ...outras, [principal.id]: i + 1 } : {}, giros })
+    const desejado = principal && !puxado && p.objetivo?.chave === principal.id ? p.objetivo.linhas[i] : undefined
+    return { numero: i + 1, resultado, faltas: desejado ? comparar(p, resultado, desejado) : null }
+  })
+}
+
+function comparar(p: Projeto, r: ResultadoTeste, desejado: Record<string, number>): string[] | null {
+  const tem = contarAtivas(r.bobinas)
+  const faltas: string[] = []
+  let querAlgo = false
+  for (const c of p.pecas) {
+    if (c.tipo !== 'captador') continue
+    const quer = desejado[c.id] ?? 0
+    const ha = tem.get(c.id) ?? 0
+    if (quer > 0) querAlgo = true
+    if (quer === ha) continue
+    if (quer === 0) faltas.push(`${c.nome} não deveria soar`)
+    else if (ha === 0) faltas.push(`${c.nome} não chega`)
+    else faltas.push(ha < quer ? `${c.nome} só com uma bobina` : `${c.nome} com as duas bobinas`)
+  }
+  // Linha toda muda não é um pedido: ainda não foi preenchida, ou o captador saiu.
+  if (!querAlgo) return null
+  if (r.diagnosticos.some((d) => d.codigo === 'fora-de-fase')) faltas.push('Fora de fase')
+  if (faltas.length === 0 && r.diagnosticos.some((d) => d.gravidade === 'erro')) {
+    faltas.push('Há um erro na ligação')
+  }
+  return faltas
+}

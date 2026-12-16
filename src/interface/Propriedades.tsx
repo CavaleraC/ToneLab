@@ -1,0 +1,337 @@
+import { useId, useState, type ReactNode } from 'react'
+import { terminaisDe } from '../motor/testar.ts'
+import type { Captador, Origem, Peca, Valor } from '../motor/tipos.ts'
+import { ligar, pintarFio, podeLigar, remover, trocarPeca } from '../projeto/editar.ts'
+import { CORES_DE_FIO } from '../projeto/esquema.ts'
+import { useLoja } from '../projeto/loja.ts'
+import { lerNumero, nomeDoTerminal } from '../projeto/textos.ts'
+import type { Selecao } from './Bancada.tsx'
+import { TINTA } from './cores.ts'
+
+const seu: Origem = { selo: 'Seu', fonte: 'Digitado por você' }
+
+export function Propriedades({ selecao }: { selecao: Selecao }) {
+  const projeto = useLoja((s) => s.projeto)
+  const editar = useLoja((s) => s.editar)
+  const pecas = projeto.pecas.filter((p) => selecao.pecas.includes(p.id))
+  const fios = projeto.fios.filter((f) => selecao.fios.includes(f.id))
+  const total = pecas.length + fios.length
+
+  if (total === 0) {
+    return (
+      <section className="space-y-2 border-t border-baquelite/15 px-4 py-4 text-sm">
+        <p>Para ligar um fio, arraste de um terminal a outro, ou clique em um e depois no outro.</p>
+        <p>Selecione uma peça ou um fio para editar.</p>
+      </section>
+    )
+  }
+  return (
+    <section aria-label="Propriedades" className="space-y-3 border-t border-baquelite/15 px-4 py-4 text-sm">
+      {total > 1 && <p className="font-semibold">{total} itens selecionados</p>}
+      {total === 1 && pecas[0] && <PropriedadesDaPeca key={pecas[0].id} peca={pecas[0]} />}
+      {total === 1 && fios[0] && (
+        <>
+          <h2 className="font-semibold">
+            Fio: {nomeDoTerminal(projeto.pecas, fios[0].de)} até {nomeDoTerminal(projeto.pecas, fios[0].para)}
+          </h2>
+          <fieldset>
+            <legend className="pb-1">Cor</legend>
+            <div className="flex flex-wrap gap-2">
+              {CORES_DE_FIO.map((cor) => (
+                <label
+                  key={cor}
+                  className="flex items-center gap-1.5 rounded-md border border-baquelite/25 px-2 py-1 has-checked:border-baquelite has-checked:bg-escudo has-focus-visible:outline-2"
+                >
+                  <input
+                    type="radio"
+                    name="cor-do-fio"
+                    className="sr-only"
+                    checked={fios[0]!.cor === cor}
+                    onChange={() => editar((p) => pintarFio(p, fios[0]!.id, cor))}
+                  />
+                  <span className="size-3.5 rounded-full border border-baquelite" style={{ background: TINTA[cor] }} />
+                  {cor}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+        </>
+      )}
+      <button
+        type="button"
+        className="botao"
+        onClick={() => editar((p) => remover(p, selecao.pecas, selecao.fios))}
+      >
+        {total > 1 ? 'Remover itens' : pecas[0] ? `Remover ${pecas[0].nome}` : 'Remover fio'}
+      </button>
+    </section>
+  )
+}
+
+function PropriedadesDaPeca({ peca }: { peca: Peca }) {
+  const editar = useLoja((s) => s.editar)
+  const trocar = (nova: Peca, grupo?: string) => editar((p) => trocarPeca(p, nova), grupo)
+
+  return (
+    <>
+      <Campo rotulo="Nome">
+        {(id) => (
+          <input
+            id={id}
+            className="campo"
+            value={peca.nome}
+            onChange={(e) => trocar({ ...peca, nome: e.target.value }, `nome-${peca.id}`)}
+          />
+        )}
+      </Campo>
+
+      {peca.tipo === 'captador' && (
+        <CampoNumero
+          rotulo={peca.bobinas.length > 1 ? 'Resistência total, bobinas em série (kΩ)' : 'Resistência (kΩ)'}
+          valor={peca.bobinas.reduce((s, b) => s + b.resistencia, 0) / 1000}
+          aoMudar={(n) =>
+            trocar({
+              ...peca,
+              bobinas: peca.bobinas.map((b) => ({ ...b, resistencia: (n * 1000) / peca.bobinas.length })),
+              origem: peca.bobinas.length > 1 ? { ...seu, fonte: `${seu.fonte}. Bobinas supostas iguais` } : seu,
+            })
+          }
+          origem={peca.origem}
+        />
+      )}
+      {peca.tipo === 'captador' && <DadosDoCaptador peca={peca} />}
+      {peca.tipo === 'chave' && peca.origem && (
+        <p className="text-xs opacity-80">
+          {peca.origem.selo}: {peca.origem.fonte}.
+        </p>
+      )}
+      {(peca.tipo === 'potenciometro' || peca.tipo === 'resistor') && (
+        <CampoNumero
+          rotulo="Resistência (kΩ)"
+          valor={peca.resistencia / 1000}
+          aoMudar={(n) => trocar({ ...peca, resistencia: n * 1000, origem: seu })}
+          origem={peca.origem}
+        />
+      )}
+      {peca.tipo === 'capacitor' && (
+        <CampoNumero
+          rotulo="Capacitância (nF)"
+          valor={peca.capacitancia * 1e9}
+          aoMudar={(n) => trocar({ ...peca, capacitancia: n / 1e9, origem: seu })}
+          origem={peca.origem}
+        />
+      )}
+      {peca.tipo === 'potenciometro' && (
+        <>
+          <Campo rotulo="Função">
+            {(id) => (
+              <select
+                id={id}
+                className="campo"
+                value={peca.funcao}
+                onChange={(e) => trocar({ ...peca, funcao: e.target.value as typeof peca.funcao })}
+              >
+                <option value="volume">Volume</option>
+                <option value="tone">Tone</option>
+                <option value="outro">Outra (não verificada)</option>
+              </select>
+            )}
+          </Campo>
+          <Campo rotulo="Curva" nota={`${peca.origemCurva.selo}: ${peca.origemCurva.fonte}`}>
+            {(id) => (
+              <select
+                id={id}
+                className="campo"
+                value={peca.curva}
+                onChange={(e) =>
+                  trocar({ ...peca, curva: e.target.value as typeof peca.curva, origemCurva: seu })
+                }
+              >
+                <option value="audio10">Áudio 10%</option>
+                <option value="linear">Linear</option>
+              </select>
+            )}
+          </Campo>
+        </>
+      )}
+      {peca.tipo === 'ponto' && (
+        <label className="flex items-start gap-2">
+          <input
+            type="checkbox"
+            className="mt-0.5 accent-baquelite"
+            checked={peca.aterramento ?? false}
+            onChange={(e) => trocar({ ...peca, aterramento: e.target.checked })}
+          />
+          É aterramento (carcaça, ponte ou blindagem)
+        </label>
+      )}
+      <Ligacoes peca={peca} />
+    </>
+  )
+}
+
+/** O que não foi informado aparece assim, nunca com um valor suposto. */
+function DadosDoCaptador({ peca }: { peca: Captador }) {
+  const editar = useLoja((s) => s.editar)
+  const numero = (v: Valor | undefined, fator: number, unidade: string) =>
+    v ? `${(v.valor * fator).toLocaleString('pt-BR', { maximumFractionDigits: 2 })} ${unidade}` : 'não informado'
+  const linhas: [string, string, string?][] = [
+    ['Marca', peca.marca ?? 'não informado'],
+    ['Indutância', numero(peca.indutancia, 1, 'H'), peca.indutancia && `${peca.indutancia.origem.selo}: ${peca.indutancia.origem.fonte}`],
+    ['Capacitância', numero(peca.capacitancia, 1e12, 'pF'), peca.capacitancia && `${peca.capacitancia.origem.selo}: ${peca.capacitancia.origem.fonte}`],
+  ]
+  return (
+    <>
+      <dl className="space-y-1">
+        {linhas.map(([rotulo, texto, nota]) => (
+          <div key={rotulo}>
+            <div className="flex justify-between gap-3">
+              <dt>{rotulo}</dt>
+              <dd className="text-right">{texto}</dd>
+            </div>
+            {nota && <p className="text-xs opacity-80">{nota}</p>}
+          </div>
+        ))}
+      </dl>
+      {peca.condutores === 2 && <p>Só 2 fios: as bobinas estão em série por dentro e não dá para fazer split.</p>}
+      {peca.observacao && <p>{peca.observacao}</p>}
+      <label className="flex items-start gap-2">
+        <input
+          type="checkbox"
+          className="mt-0.5 accent-baquelite"
+          checked={peca.polaridadeInvertida ?? false}
+          onChange={(e) => {
+            const { polaridadeInvertida: _, ...resto } = peca
+            editar((p) => trocarPeca(p, e.target.checked ? { ...resto, polaridadeInvertida: true } : resto))
+          }}
+        />
+        Polaridade invertida
+      </label>
+    </>
+  )
+}
+
+/** Onde cada terminal está ligado. Também liga sem precisar arrastar. */
+function Ligacoes({ peca }: { peca: Peca }) {
+  const projeto = useLoja((s) => s.projeto)
+  const editar = useLoja((s) => s.editar)
+  const nome = (t: string) => nomeDoTerminal(projeto.pecas, t)
+  return (
+    <div>
+      <h3 className="pb-1 font-semibold">Ligações</h3>
+      <ul className="divide-y divide-baquelite/15">
+        {terminaisDe(peca).map((t) => {
+          const fios = projeto.fios.filter((f) => f.de === t || f.para === t)
+          return (
+            <li key={t} className="py-1.5">
+              <p className="font-medium">{nome(t)}</p>
+              {fios.map((f) => {
+                const outro = nome(f.de === t ? f.para : f.de)
+                return (
+                  <p key={f.id} className="flex items-center gap-1.5">
+                    <span
+                      className="size-2.5 shrink-0 rounded-full border border-baquelite"
+                      style={{ background: TINTA[f.cor] }}
+                    />
+                    <span className="min-w-0 flex-1">{outro}</span>
+                    <button
+                      type="button"
+                      aria-label={`Soltar o fio até ${outro}`}
+                      title="Soltar o fio"
+                      className="rounded px-1.5 hover:bg-escudo"
+                      onClick={() => editar((p) => remover(p, [], [f.id]))}
+                    >
+                      ×
+                    </button>
+                  </p>
+                )
+              })}
+              <select
+                className="campo mt-1"
+                aria-label={`Ligar ${nome(t)} a`}
+                value=""
+                onChange={(e) => editar((p) => ligar(p, t, e.target.value))}
+              >
+                <option value="" disabled>
+                  Ligar a…
+                </option>
+                {projeto.pecas.map((p) => {
+                  const livres = terminaisDe(p).filter((x) => podeLigar(projeto, t, x))
+                  return (
+                    livres.length > 0 && (
+                      <optgroup key={p.id} label={p.nome}>
+                        {livres.map((x) => (
+                          <option key={x} value={x}>
+                            {nome(x)}
+                          </option>
+                        ))}
+                      </optgroup>
+                    )
+                  )
+                })}
+              </select>
+            </li>
+          )
+        })}
+      </ul>
+    </div>
+  )
+}
+
+function Campo({ rotulo, nota, children }: { rotulo: string; nota?: string; children: (id: string) => ReactNode }) {
+  const id = useId()
+  return (
+    <div>
+      <label htmlFor={id} className="block pb-0.5">
+        {rotulo}
+      </label>
+      {children(id)}
+      {nota && <p className="pt-0.5 text-xs opacity-80">{nota}</p>}
+    </div>
+  )
+}
+
+interface CampoNumeroProps {
+  rotulo: string
+  valor: number
+  aoMudar: (n: number) => void
+  origem: Origem
+}
+
+/** Só grava ao sair do campo ou com Enter, e só se for um número válido. */
+function CampoNumero({ rotulo, valor, aoMudar, origem }: CampoNumeroProps) {
+  const escrito = valor.toLocaleString('pt-BR', { maximumFractionDigits: 4, useGrouping: false })
+  const [rascunho, setRascunho] = useState<string | null>(null)
+  const texto = rascunho ?? escrito
+  const invalido = rascunho !== null && lerNumero(rascunho) === null
+
+  const gravar = () => {
+    const n = rascunho === null ? null : lerNumero(rascunho)
+    if (n !== null) {
+      if (rascunho !== escrito) aoMudar(n)
+      setRascunho(null)
+    }
+  }
+  return (
+    <Campo
+      rotulo={rotulo}
+      nota={invalido ? 'Digite um número de 0,000001 a 1.000.000.' : `${origem.selo}: ${origem.fonte}`}
+    >
+      {(id) => (
+        <input
+          id={id}
+          className="campo"
+          inputMode="decimal"
+          value={texto}
+          aria-invalid={invalido}
+          onChange={(e) => setRascunho(e.target.value)}
+          onBlur={gravar}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') gravar()
+            if (e.key === 'Escape') setRascunho(null)
+          }}
+        />
+      )}
+    </Campo>
+  )
+}
