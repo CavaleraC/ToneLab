@@ -96,7 +96,7 @@ export function corInicial(p: Pick<Projeto, 'pecas'>, terminais: string[]): Cor 
         (x) =>
           (x.tipo === 'ponto' && x.aterramento && x.id === t) ||
           (x.tipo === 'bateria' && t === `${x.id}.menos`) ||
-          (x.tipo === 'preamp' && t === `${x.id}.terra`),
+          ((x.tipo === 'preamp' || x.tipo === 'captador') && t === `${x.id}.terra`),
       ),
   )
   return { cor: terra ? 'preto' : 'vermelho' }

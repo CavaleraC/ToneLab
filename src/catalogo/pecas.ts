@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { blade3, blade5, miniToggle, pushPull, superSwitch5, toggle3 } from '../modelos/chaves.ts'
 import type { Captador, Dieletrico, Origem, Peca, Preamp, Selo, Tensao } from '../motor/tipos.ts'
 import { criarProprio, useCadastro, type CaptadorProprio } from '../projeto/cadastro.ts'
-import { CORES_DE_FIO } from '../projeto/esquema.ts'
+import { CORES_DE_FIO, dadosDoAtivo } from '../projeto/esquema.ts'
 import { criarPreamp, usePreamps, type PreampProprio } from '../projeto/preamps.ts'
 import {
   ehPiezo,
@@ -10,6 +10,7 @@ import {
   instrumentoDoFormato,
   marcasDoFormato,
   nomesDasBobinas,
+  pecaDoAtivo,
   TODOS_OS_FORMATOS,
   type Formato,
   type Instrumento,
@@ -42,20 +43,29 @@ const captadores = z
       indutancia: z.number().positive().optional(),
       /** Frequência em que a indutância foi medida, quando a fonte diz. */
       hertz: z.number().positive().optional(),
+      /** Captador ativo: sem resistência nem capacitância. */
+      ativo: dadosDoAtivo.optional(),
+      /** Cores dos fios que a ficha deste modelo dá, quando não são as da marca. */
+      cores: z.record(z.string(), z.enum(CORES_DE_FIO)).optional(),
       selo,
       fonte: z.string(),
-    }).refine((c) => (ehPiezo(c.formato) ? c.capacitancia && !c.resistencia : c.resistencia && !c.capacitancia)),
+    }).refine((c) => c.ativo ? !c.resistencia && !c.capacitancia && !c.indutancia && !c.condutores : (ehPiezo(c.formato) ? c.capacitancia && !c.resistencia : c.resistencia && !c.capacitancia)),
   )
   .parse(bruto)
 
-const coresDe = (marca: string) => CORES_POR_MARCA.find((m) => m.marca === marca)?.cores
+const coresDe = (c: (typeof captadores)[number]) =>
+  c.cores ?? (c.formato === 'humbucker' ? CORES_POR_MARCA.find((m) => m.marca === c.marca)?.cores : undefined)
 
 /** Captador do catálogo, pronto para a bancada ou para um modelo. */
 export function captadorDoCatalogo(modelo: string, id: string, nome: string): Captador {
   const c = captadores.find((x) => x.modelo === modelo)
   if (!c) throw new Error(`Captador fora do catálogo: ${modelo}`)
   const nomes = nomesDasBobinas(c.formato)
-  const cores = c.formato === 'humbucker' ? coresDe(c.marca) : undefined
+  const cores = coresDe(c)
+  if (c.ativo) {
+    const origem = { selo: c.selo, fonte: `${c.fonte}, ${c.modelo}` }
+    return { tipo: 'captador', id, nome, marca: c.marca, modelo: c.modelo, ...pecaDoAtivo(c.formato, c.ativo), origem, ...(cores && { cores }) }
+  }
   return {
     tipo: 'captador',
     id,
@@ -81,12 +91,13 @@ export const modeloPelaFonte = (p: Captador): string | undefined =>
 export function copiarDoCatalogo(chave: string): Omit<CaptadorProprio, 'id'> | null {
   const c = captadores.find((x) => x.modelo === chave)
   if (!c) return null
-  const cores = c.formato === 'humbucker' ? coresDe(c.marca) : undefined
+  const cores = coresDe(c)
   return {
     nome: `${c.modelo} (cópia)`,
     marca: c.marca,
     formato: c.formato,
     resistencias: c.resistencia ? [c.resistencia] : [],
+    ...(c.ativo && { ativo: c.ativo }),
     ...(c.capacitancia && { capacitancia: c.capacitancia }),
     ...(c.condutores && { condutores: c.condutores }),
     ...(c.indutancia !== undefined && { indutancia: c.indutancia }),
@@ -224,6 +235,7 @@ export interface ItemCatalogo {
 const curvaCts: Origem = { selo: 'Aproximado', fonte: 'Curva A da CTS 450G, usada como referência' }
 const valorBourns: Origem = { selo: 'Fabricante', fonte: 'Valor padrão da Bourns PDB183-GTR' }
 const valorCts: Origem = { selo: 'Fabricante', fonte: 'Valor padrão da CTS 450G' }
+const valorEmg: Origem = { selo: 'Fabricante', fonte: 'Valor pedido na ficha EMG 0230-0127' }
 const partida: Origem = { selo: 'Aproximado', fonte: 'Valor de partida. Ajuste para a sua peça' }
 
 const pot = (
@@ -232,11 +244,12 @@ const pot = (
   rotulo: string,
   resistencia: number,
   puxa = false,
+  deAtivo = false,
 ): ItemCatalogo => ({
   chave,
   familia: puxa ? 'push-pull' : 'potenciometro',
   rotulo,
-  detalhe: `${formatarResistencia(resistencia)}, comum com ${resistencia === 250e3 ? 'singles' : 'humbuckers'}`,
+  detalhe: `${formatarResistencia(resistencia)}, ${deAtivo ? 'para captador ativo' : `comum com ${resistencia === 250e3 ? 'singles' : 'humbuckers'}`}`,
   nomes: [rotulo],
   criar: (id, nome) => ({
     tipo: 'potenciometro',
@@ -245,7 +258,7 @@ const pot = (
     funcao,
     resistencia,
     curva: 'audio10',
-    origem: puxa ? valorBourns : valorCts,
+    origem: deAtivo ? valorEmg : puxa ? valorBourns : valorCts,
     origemCurva: curvaCts,
     ...(puxa && { pushPull: pushPull() }),
   }),
@@ -330,8 +343,10 @@ export const catalogo: ItemCatalogo[] = [
   ),
   pot('volume', 'volume', 'Volume', 500e3),
   pot('volume-250', 'volume', 'Volume', 250e3),
+  pot('volume-25', 'volume', 'Volume', 25e3, false, true),
   pot('tone', 'tone', 'Tone', 500e3),
   pot('tone-250', 'tone', 'Tone', 250e3),
+  pot('tone-25', 'tone', 'Tone', 25e3, false, true),
   pot('volume-push-pull', 'volume', 'Volume', 500e3, true),
   pot('volume-push-pull-250', 'volume', 'Volume', 250e3, true),
   pot('tone-push-pull', 'tone', 'Tone', 500e3, true),

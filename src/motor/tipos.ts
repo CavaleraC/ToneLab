@@ -25,6 +25,7 @@ export interface Valor {
  * | captador      | `<id>.<bobina>.mais` e `<id>.<bobina>.menos`         |
  * |               | com 2 condutores, só o primeiro `mais` e o último `menos` |
  * |               | humbucker: também `<id>.shield`, salvo `semShield`   |
+ * |               | ativo: só `<id>.sinal`, `<id>.terra` e `<id>.mais` (da bateria) |
  * | potenciometro | `<id>.1` (anti-horário), `<id>.2` (cursor), `<id>.3` |
  * |               | com push-pull, também os terminais da chave: `<id>.A0` |
  * | chave         | `<id>.<terminal>`                                    |
@@ -55,7 +56,31 @@ export interface ElementoPiezo {
   resistencia?: undefined
 }
 
-export type Bobina = BobinaMagnetica | ElementoPiezo
+/** Bobina de captador ativo: o amplificador de dentro a esconde, e o multímetro não a lê. */
+export interface BobinaDeAtivo {
+  id: string
+  nome: string
+  resistencia?: undefined
+  capacitancia?: undefined
+}
+
+export type Bobina = BobinaMagnetica | ElementoPiezo | BobinaDeAtivo
+
+/** O que o manual de um captador ativo informa. Ausente: não informado, e não é conferido. */
+export interface DadosDoAtivo {
+  /** Impedância de saída, em ohms. */
+  saida?: number
+  /** Volts. */
+  tensaoMaxima?: number
+  /** Amperes. */
+  consumo?: number
+  /** Volume e tone que ele pede, em ohms. */
+  potenciometro?: number
+  /** O manual manda não ligar as cordas ao terra. */
+  cordasSoltas?: true
+  /** Barras sob a capa, quando diferem do formato: uma só, ou cada uma em metade das cordas, como no Precision. */
+  barras?: 'uma' | 'divididas'
+}
 
 /**
  * Os terminais `mais` e `menos` seguem o SINAL, já contando enrolamento e ímã:
@@ -66,7 +91,9 @@ export interface Captador {
   id: string
   nome: string
   bobinas: Bobina[]
-  /** Origem da resistência ou, no piezo, da capacitância. */
+  /** Tem amplificador dentro e precisa de bateria. */
+  ativo?: DadosDoAtivo
+  /** Origem da resistência; no piezo, da capacitância; no ativo, dos dados dele. */
   origem: Origem
   marca?: string
   /** Nome do produto, no catálogo ou no cadastro. Não muda com o nome dado à peça. */
@@ -302,12 +329,12 @@ export type CodigoDiagnostico =
   | 'terra-solto'
   /** Terminal cujos fios não chegam a nenhuma outra peça. */
   | 'terminal-solto'
-  /** O sinal passa pelo preamp: o multímetro não vê os captadores. É o normal. */
-  | 'preamp-sem-leitura'
-  /** A bateria não chega ao + e ao terra do preamp. */
-  | 'preamp-sem-energia'
-  /** O terra do preamp não chega à manga do jack. */
-  | 'preamp-sem-terra'
+  /** O sinal sai de um preamp ou de um captador ativo: o multímetro não vê as bobinas. É o normal. */
+  | 'ativo-sem-leitura'
+  /** A bateria não chega ao + e ao terra do preamp ou do captador ativo. */
+  | 'sem-energia'
+  /** O terra do preamp ou do captador ativo não chega à manga do jack. */
+  | 'sem-terra'
   /** O preamp recebe a tensão ao contrário. */
   | 'bateria-invertida'
   /** Os polos da bateria estão unidos, ou duas baterias brigam entre si. */
@@ -324,8 +351,12 @@ export type CodigoDiagnostico =
   | 'preamp-sem-entrada'
   /** A saída não chega ao jack, em nenhuma posição das chaves. */
   | 'preamp-sem-saida'
-  /** O preamp só aceita captador ativo. */
+  /** O preamp não aceita esse captador: pede ativo e recebe passivo, ou o contrário. */
   | 'captador-incompativel'
+  /** Volume ou tone de valor diferente do que o captador ativo pede. */
+  | 'pot-do-ativo'
+  /** As cordas estão no terra, e todos os captadores pedem que não. */
+  | 'cordas-no-terra'
   /** Falta ligar fio de um controle. */
   | 'controle-solto'
   /** Fio de controle fora do terminal cadastrado, ou unido a outro fio do preamp. */

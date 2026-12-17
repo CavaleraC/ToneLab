@@ -46,7 +46,7 @@ const sem = (c: Circuito, ...pontas: string[]): Circuito => ({ ...c, fios: c.fio
 const com = (c: Circuito, ...fios: Fios): Circuito => ({ ...c, fios: [...c.fios, ...fios] })
 const trocar = (c: Circuito, peca: Peca): Circuito => ({ ...c, pecas: c.pecas.map((p) => (p.id === peca.id ? peca : p)) })
 const diz = (c: Circuito, e?: Estado) => testar(c, e).diagnosticos.map((d) => `${d.gravidade} ${d.codigo}`)
-const NORMAL = 'info preamp-sem-leitura'
+const NORMAL = 'info ativo-sem-leitura'
 
 describe('OBP-1 com um captador e volume', () => {
   it('funciona, sem leitura no jack', () => {
@@ -94,7 +94,7 @@ describe('OBP-1 com um captador e volume', () => {
 describe('energia', () => {
   it('sem bateria, ou com um fio dela solto, a bobina apaga', () => {
     for (const c of [{ pecas: simples.pecas.filter((p) => p.id !== 'b'), fios: sem(simples, 'b.mais', 'b.menos').fios }, sem(simples, 'b.menos'), sem(simples, 'p.mais')]) {
-      expect(diz(c)).toContain('erro preamp-sem-energia')
+      expect(diz(c)).toContain('erro sem-energia')
       expect(testar(c).bobinas[0]).toMatchObject({ situacao: 'sem-sinal', nivel: 0 })
     }
   })
@@ -129,8 +129,8 @@ describe('energia', () => {
 
   it('terra do preamp solto acusa o terra, não a bateria', () => {
     const c = sem(simples, 'p.terra')
-    expect(diz(c)).toContain('erro preamp-sem-terra')
-    expect(diz(c)).not.toContain('erro preamp-sem-energia')
+    expect(diz(c)).toContain('erro sem-terra')
+    expect(diz(c)).not.toContain('erro sem-energia')
   })
 })
 
@@ -204,7 +204,7 @@ describe('chave de bypass do manual, página 3', () => {
   it('no modo passivo soa mesmo sem bateria, mas o erro continua à vista', () => {
     const r = testar(sem(bypass, 'b.mais'), { chaves: { s: 2 } })
     expect(r.bobinas[0]!.situacao).toBe('ativa')
-    expect(r.diagnosticos.map((d) => d.codigo)).toContain('preamp-sem-energia')
+    expect(r.diagnosticos.map((d) => d.codigo)).toContain('sem-energia')
   })
 })
 

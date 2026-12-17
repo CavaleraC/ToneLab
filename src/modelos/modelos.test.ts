@@ -23,6 +23,7 @@ const ESPERADO: Record<string, string[]> = {
   'Aguilar OBP-1': ['Captador'],
   'Aguilar OBP-1 com chave passiva': ['Captador', 'Captador'],
   'Aguilar OBP-3': ['Captador', 'Captador'],
+  'EMG 35DC ativos': ['Ponte + Braço'],
   'Piezo de rastilho': ['Piezo'],
   'Piezo de 3 discos': ['Piezo'],
   'Captador de boca com volume': ['Captador de boca'],
@@ -36,7 +37,7 @@ describe.each(MODELOS.map((m) => [m.nome, m.criar()] as const))('modelo %s', (no
       expect(l.faltas).toEqual([])
       // Piezo direto no jack: o multímetro não lê nada, e o programa avisa que é normal.
       expect(l.resultado.diagnosticos.map((d) => d.codigo)).toEqual(
-        nome.startsWith('Piezo') ? ['piezo-sem-leitura'] : l.resultado.ativo ? ['preamp-sem-leitura'] : [],
+        nome.startsWith('Piezo') ? ['piezo-sem-leitura'] : l.resultado.ativo ? ['ativo-sem-leitura'] : [],
       )
     }
   })
@@ -46,7 +47,7 @@ describe.each(MODELOS.map((m) => [m.nome, m.criar()] as const))('modelo %s', (no
       const r = testar(circuitoDe(p), { giros: { [v.id]: 0 } })
       // Na posição 1 da Les Paul, o volume do braço não participa. No baixo de dois volumes, o outro captador segue soando.
       const cala = v.id !== 'volume-braco' && comandoDe(p).por !== 'volumes'
-      expect(r.diagnosticos.map((d) => d.codigo)).toEqual([...(r.ativo ? ['preamp-sem-leitura'] : []), ...(cala ? ['volume-fechado'] : [])])
+      expect(r.diagnosticos.map((d) => d.codigo)).toEqual([...(r.ativo ? ['ativo-sem-leitura'] : []), ...(cala ? ['volume-fechado'] : [])])
     }
     expect(lerProjeto(gravarProjeto(p))).toEqual(p)
   })

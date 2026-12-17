@@ -148,11 +148,11 @@ Para a fase 6: [Mogami 2524](https://mogamicable.com/category/products/W2524.php
 | Seymour Duncan SPB-1, 2, 3 e 4 | 11,0; 22,9; 11,5 e 13,0 kΩ | [Seymour Duncan](https://www.seymourduncan.com/?p=68667). Fabricante |
 | Seymour Duncan SJB-1, ponte e braço | 9,5 e 9,2 kΩ | Lojas, por resumo de busca. Aproximado |
 | Seymour Duncan SMB-4A e SMB-4D | 4,18 e 2,6 kΩ por bobina | Lojas, por resumo de busca. Aproximado. Outras lojas dão 1,9 e 1,3 kΩ, compatível com as bobinas em paralelo |
-| EMG 35HZ | 8 kΩ; 2,65 H | Lojas, por resumo de busca. Aproximado |
+| EMG 35HZ | 8,0 kΩ; 2,65 H; passivo, 4 fios: branco e verde, preto e vermelho | Ficha EMG 0230-0223. Fabricante. O fio vermelho dele não é de bateria |
 | Sadowsky soapbar, ponte e braço | 6,9 e 6,1 kΩ | Sadowsky, por resumo de busca. Aproximado |
 | Potenciômetros e capacitor | 250 kΩ e 47 nF | Kits de Jazz Bass da StewMac e da Thomann, por resumo de busca. Aproximado |
 
-Suposições: soapbars do catálogo com dois fios e bobinas em série por dentro; metades do Precision iguais. Aguilar não publica resistência nas páginas lidas. As páginas do SJB-1 e do SMB-4 vieram sem especificações na leitura automática (17/12/2026).
+Suposições: soapbars Sadowsky com dois fios e bobinas em série por dentro; metades do Precision iguais. Aguilar não publica resistência nas páginas lidas. As páginas do SJB-1 e do SMB-4 vieram sem especificações na leitura automática (17/12/2026).
 
 Os desenhos são próprios, sem medida de fabricante. A divisão das cordas no Precision de 5 (3 graves e 2 agudas) é escolha do desenho.
 
@@ -181,6 +181,7 @@ Manuais fornecidos pelo usuário, em `referencias/Preamp` (fora do git). Todos o
 | Aguilar OBP-1 | 18 V | Azul entrada, verde saída, preto terra, vermelho +. Graves 25 kΩ áudio: violeta no 1, laranja no 2, 3 vazio. Agudos 25 kΩ áudio: laranja, branco, cinza | Diagrama OBP-1, página 1 |
 | Aguilar OBP-3 | 18 V | Mesmas quatro cores. Três pots de 50 kΩ linear. Chave dos médios: fechada 400 Hz, aberta 800 Hz | Diagrama OBP-3, página 1 |
 | EMG BQC | 18 V recomendado, 9 V funciona, máximo 27 V | Branco sinal, vermelho +, preto terra. Entrada 1 MΩ, saída 2 kΩ. Controles montados | Manual 0230-0203K |
+| EMG B118 | 9 ou 18 V | Duas entradas, só captador ativo. Balanço montado. Para passivo, o manual indica o B125 | Manual BQC System 0230-0217 |
 | EMG B125 | 9 ou 18 V | Duas entradas, captador passivo ou ativo. Balanço montado | Manual BQC-HZ 0230-0215 |
 
 - O negativo da bateria vai ao anel do jack estéreo. O plugue une o anel à manga e liga o preamp.
@@ -190,11 +191,27 @@ Manuais fornecidos pelo usuário, em `referencias/Preamp` (fora do git). Todos o
 - A Aguilar não diz se a entrada aceita captador ativo: fica "não informado".
 - No motor, o preamp usa 1 MΩ na entrada e 2 kΩ na saída, do BQC, só para saber se o sinal passa. Ganho e frequência ficam para a fase do som.
 
+## Captadores ativos (fase 4.7)
+
+Ficha EMG 0230-0127, fornecida pelo usuário, em `referencias/Captadores EMG` (fora do git). Dados do fabricante.
+
+| Captador | Consumo a 9 V | Barras desenhadas na ficha |
+|---|---|---|
+| EMG 35DC e 35CS | 235 µA | Duas inteiras |
+| EMG 35P4, 35P4A e 35P5 | 80 µA | Duas metades deslocadas |
+| EMG 35J e 35JA | 80 µA | Uma |
+
+- Em todos: saída de 10 kΩ, máximo de 27 V, volume e tone de 25 kΩ. Branco sinal, preto terra, vermelho +.
+- A ficha manda não ligar o fio da ponte das cordas ao terra, pelo risco de choque.
+- Ordem no baixo, pelo manual BQC System: captadores, B118, BQC, volume, jack. 18 V é o recomendado com equalizador.
+- A ficha não diz quantas bobinas há dentro. O desenho mostra as barras.
+- Ativo sem impedância informada usa 10 kΩ no motor, só para saber se o sinal passa.
+- Ressonância, saída em volts e ruído estão na ficha e ficam para a fase do som.
+
 ## Lacunas
 
 | Item | Situação |
 |---|---|
-| Captadores EMG ativos | Os manuais dos controles foram lidos. Faltam os dos captadores |
 | Ibanez VLX91 | Sem esquema oficial. Em fórum: 4 polos, 5 posições |
 | Malagoli Custom 54 e 84 | Nada encontrado no [site da marca](https://www.malagoli.com.br/esquemas), que usa imagens |
 | Chave comum de 5 posições | Contatos deduzidos do diagrama da DiMarzio; falta datasheet |

@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import type { Captador, Origem } from '../motor/tipos.ts'
-import { CORES_DE_FIO } from './esquema.ts'
-import { ehPiezo, marcasDoFormato, nomesDasBobinas, temDuasBobinas, TODOS_OS_FORMATOS } from './formatos.ts'
+import { CORES_DE_FIO, dadosDoAtivo } from './esquema.ts'
+import { ehPiezo, marcasDoFormato, nomesDasBobinas, pecaDoAtivo, temDuasBobinas, TODOS_OS_FORMATOS } from './formatos.ts'
 import { criarLista } from './lista.ts'
 
 /** Captadores cadastrados pela pessoa. Ficam no navegador; o projeto leva uma cópia. */
@@ -26,8 +26,10 @@ const captadorProprio = z
     condutores: z.literal(2).optional(),
     /** Só com dois fios. Ausente: em série. */
     internas: z.literal('paralelo').optional(),
-    /** Ohms. Um valor = total. Dois = cada bobina, só para quem tem duas. Vazio no piezo. */
+    /** Ohms. Um valor = total. Dois = cada bobina, só para quem tem duas. Vazio no piezo e no ativo. */
     resistencias: z.array(positivo).max(2),
+    /** Tem amplificador dentro e precisa de bateria. */
+    ativo: dadosDoAtivo.optional(),
     fonte: z.enum(['multimetro', 'embalagem', 'site', 'copia']),
     /** Origem dos valores quando `fonte` é `copia`. */
     copiadoDe: z.string().optional(),
@@ -38,10 +40,13 @@ const captadorProprio = z
     cores: z.record(z.string(), z.enum(CORES_DE_FIO)).optional(),
     observacao: z.string().optional(),
   })
-  .refine((c) => (ehPiezo(c.formato) ? c.resistencias.length === 0 && c.capacitancia !== undefined : c.resistencias.length > 0), {
+  .refine((c) => !c.ativo || (!ehPiezo(c.formato) && c.resistencias.length === 0 && !c.condutores && c.indutancia === undefined && c.capacitancia === undefined), {
+    message: 'O captador ativo não tem resistência, indutância nem capacitância.',
+  })
+  .refine((c) => c.ativo || (ehPiezo(c.formato) ? c.resistencias.length === 0 && c.capacitancia !== undefined : c.resistencias.length > 0), {
     message: 'O piezo pede a capacitância; os outros captadores, a resistência.',
   })
-  .refine((c) => temDuasBobinas(c.formato) || ehPiezo(c.formato) || (c.resistencias.length === 1 && !c.condutores), {
+  .refine((c) => c.ativo || temDuasBobinas(c.formato) || ehPiezo(c.formato) || (c.resistencias.length === 1 && !c.condutores), {
     message: 'Este formato tem só uma bobina.',
   })
   .refine((c) => !c.internas || c.condutores === 2, { message: 'Bobinas em paralelo por dentro pedem dois fios.' })
@@ -59,10 +64,13 @@ export function criarProprio(c: CaptadorProprio, id: string, nome: string): Capt
     nome,
     modelo: c.nome,
     ...(c.marca && { marca: c.marca }),
-    ...marcasDoFormato(c.formato),
+    ...(!c.ativo && marcasDoFormato(c.formato)),
     ...(c.polaridadeInvertida && { polaridadeInvertida: true }),
     ...(c.cores && Object.keys(c.cores).length > 0 && { cores: c.cores }),
     ...(c.observacao && { observacao: c.observacao }),
+  }
+  if (c.ativo) {
+    return { ...comuns, ...pecaDoAtivo(c.formato, c.ativo), origem: { ...daPessoa, fonte: `${c.nome}. ${daPessoa.fonte}` } }
   }
   const nomes = nomesDasBobinas(c.formato)
   if (ehPiezo(c.formato)) {

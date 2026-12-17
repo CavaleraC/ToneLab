@@ -132,8 +132,19 @@ export function CaptadorDeBaixo({ peca, brilhos, uniao, cordas }: Props) {
           {([[13, 33], [197, 33], [13, 109], [197, 109]] as const).map(([x, y]) => (
             <circle key={`${x} ${y}`} cx={x} cy={y} r={3.5} className="fill-metal" />
           ))}
-          {bobina(0, 28, 29, 154, 30)}
-          {bobina(1, 28, 65, 154, 30)}
+          {peca.ativo?.barras === 'uma' ? (
+            bobina(0, 28, 47, 154, 30)
+          ) : peca.ativo?.barras === 'divididas' ? (
+            <>
+              {bobina(0, 28, 29, 82, 30)}
+              {bobina(1, 100, 65, 82, 30)}
+            </>
+          ) : (
+            <>
+              {bobina(0, 28, 29, 154, 30)}
+              {bobina(1, 28, 65, 154, 30)}
+            </>
+          )}
           <Emendas uniao={uniao} de={28} ate={182} alturas={[44, 80]} folga={9} className="stroke-marfim" />
         </>
       )

@@ -462,6 +462,30 @@ export const projetoObp3 = (): Projeto =>
     { chave: 'freq', linhas: [{ captador: 2 }, { captador: 2 }] },
   )
 
+/** Captadores, balanço, EQ, volume e jack, na ordem do manual BQC System. As cordas não vão ao terra: a ficha dos captadores proíbe. */
+export const projetoEmg = (): Projeto =>
+  montar(
+    'Baixo com EMG 35DC ativos',
+    [
+      ...emFila(captadorDoCatalogo('EMG 35DC', 'ponte', 'Ponte'), captadorDoCatalogo('EMG 35DC', 'braco', 'Braço')),
+      [preampDoCatalogo('EMG B118 (balanço para ativos)', 'balanco', 'Balanço B118'), 0, 290],
+      [preampDoCatalogo('EMG BQC', 'eq', 'Equalizador BQC'), 290, 290],
+      [doCatalogo('volume-25', 'volume', 'Volume'), 700, 290],
+      [doCatalogo('terra', 'terra', 'Terra'), 60, 600],
+      [doCatalogo('bateria-18', 'bateria', 'Bateria'), 330, 600],
+      [jackEstereo, 600, 590],
+    ],
+    [
+      ['ponte.sinal', 'balanco.entrada1'], ['braco.sinal', 'balanco.entrada2'],
+      ['balanco.saida', 'eq.entrada'], ['eq.saida', 'volume.3'], ['volume.2', 'jack.ponta'],
+      ['ponte.terra', 'terra'], ['braco.terra', 'terra'], ['balanco.terra', 'terra'], ['eq.terra', 'terra'],
+      ['volume.1', 'terra'], ['jack.manga', 'terra'],
+      ['ponte.mais', 'bateria.mais'], ['braco.mais', 'bateria.mais'], ['balanco.mais', 'bateria.mais'], ['eq.mais', 'bateria.mais'],
+      ['bateria.menos', 'jack.anel'],
+    ],
+    { chave: ':unica', linhas: [{ ponte: 2, braco: 2 }] },
+  )
+
 // ---------------------------------------------------------------- violão
 
 /** Sem volume: o piezo vai direto ao jack. Sem ponte das cordas no terra: a do violão é de madeira. */
@@ -516,6 +540,7 @@ const DE_BAIXO: Omit<Modelo, 'instrumento'>[] = [
   { nome: 'Dois soapbars', detalhe: '2 soapbars, 2 volumes e 1 tone', criar: projetoSoapbars },
   { nome: 'Aguilar OBP-1', detalhe: 'Ativo: graves e agudos, 18 V', criar: projetoObp1 },
   { nome: 'Aguilar OBP-1 com chave passiva', detalhe: 'Posição 1 ativa, posição 2 passiva', criar: projetoObp1Passivo },
+  { nome: 'EMG 35DC ativos', detalhe: '2 captadores ativos, balanço B118 e BQC, 18 V', criar: projetoEmg },
   { nome: 'Aguilar OBP-3', detalhe: 'Ativo: graves, médios e agudos, 18 V', criar: projetoObp3 },
 ]
 

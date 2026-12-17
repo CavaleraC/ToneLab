@@ -1,5 +1,5 @@
 /**
- * Motor de teste de uma ligação de instrumento, passivo ou com preamp.
+ * Motor de teste de uma ligação de instrumento, passivo ou com preamp e captador ativo.
  *
  * 1. Valida o circuito (lança ErroDeCircuito).
  * 2. Junta terminais em nós (fios, contatos da chave, resistência exatamente zero).
@@ -8,7 +8,7 @@
  * 4. Gera os diagnósticos. Os do preamp ficam em `preamp.ts`.
  */
 import { UniaoBusca, agruparFios, falha, listar, positivo, seletorDe, shieldDe, terminaisDe, todosDoCaptador, variarChaves } from './nos.ts'
-import { conferirPreamps, entradasDe, potsDeControle, preampsLigados, validarPreamp, type Sonda } from './preamp.ts'
+import { conferirPreamps, entradasDe, potsDeControle, pecasLigadas, TOLERANCIA, validarPreamp, type Sonda } from './preamp.ts'
 import {
   type BobinaTestada,
   type Circuito,
@@ -34,6 +34,8 @@ const CARGA_AMPLIFICADOR = 1e6
  */
 const ENTRADA_DO_PREAMP = 1e6
 const SAIDA_DO_PREAMP = 2000
+/** Saída de um captador ativo que não a informa. Mesma regra: só leva o sinal. É a ordem de grandeza da EMG. */
+const SAIDA_DO_ATIVO = 10e3
 const LIMIAR_ABSOLUTO = 1e-6
 const LIMIAR_RELATIVO = 0.01
 
@@ -59,11 +61,16 @@ export function validarPecasEFios(circuito: Circuito): void {
       for (const b of peca.bobinas) {
         if (bobinas.has(b.id)) falha(`O captador "${peca.nome}" tem duas bobinas com o id "${b.id}".`)
         bobinas.add(b.id)
-        if (b.capacitancia !== undefined) {
+        if (peca.ativo) {
+          if (b.resistencia !== undefined || b.capacitancia !== undefined) falha(`O captador ativo "${peca.nome}" não tem resistência nem capacitância de bobina.`)
+        } else if (b.capacitancia !== undefined) {
           if (!positivo(b.capacitancia)) falha(`A capacitância do piezo "${peca.nome}" deve ser um número maior que zero.`)
-        } else if (!positivo(b.resistencia)) {
+        } else if (b.resistencia === undefined || !positivo(b.resistencia)) {
           falha(`A resistência da bobina "${b.nome}" do captador "${peca.nome}" deve ser um número maior que zero.`)
         }
+      }
+      for (const n of [peca.ativo?.saida, peca.ativo?.tensaoMaxima, peca.ativo?.consumo, peca.ativo?.potenciometro]) {
+        if (n !== undefined && !positivo(n)) falha(`Os dados do captador ativo "${peca.nome}" devem ser números maiores que zero.`)
       }
     } else if (peca.tipo === 'potenciometro' || peca.tipo === 'resistor') {
       if (!positivo(peca.resistencia)) falha(`A resistência de "${peca.nome}" deve ser um número maior que zero.`)
@@ -200,10 +207,11 @@ interface Bancada {
     bobina: string
     mais: number
     menos: number
-    /** Exatamente um dos dois: bobina ou piezo. */
+    /** Exatamente um dos dois: bobina ou piezo. Nenhum, no captador ativo. */
     resistencia: number | undefined
     capacitancia: number | undefined
   }[]
+  ativos: Map<string, { sinal: number; terra: number; saida: number }>
   preamps: { id: string; entradas: number[]; saida: number }[]
 }
 
@@ -247,6 +255,11 @@ function montar(
       comResistencia(`${peca.id}.a`, `${peca.id}.b`, peca.resistencia)
     } else if (peca.tipo === 'capacitor') {
       capacitoresPendentes.push({ a: `${peca.id}.a`, b: `${peca.id}.b`, capacitancia: peca.capacitancia })
+    } else if (peca.tipo === 'captador' && peca.ativo) {
+      const [mais, menos] = peca.polaridadeInvertida ? ['terra', 'sinal'] : ['sinal', 'terra']
+      for (const b of peca.bobinas) {
+        bobinasPendentes.push({ captador: peca.id, bobina: b.id, mais: `${peca.id}.${mais}`, menos: `${peca.id}.${menos}`, resistencia: undefined, capacitancia: undefined })
+      }
     } else if (peca.tipo === 'captador') {
       if (peca.condutores === 2) {
         peca.bobinas.slice(1).forEach((b, i) => {
@@ -294,6 +307,11 @@ function montar(
       resistencia: p.resistencia,
       capacitancia: p.capacitancia,
     })),
+    ativos: new Map(
+      circuito.pecas.flatMap((p) =>
+        p.tipo === 'captador' && p.ativo ? [[p.id, { sinal: no(`${p.id}.sinal`), terra: no(`${p.id}.terra`), saida: p.ativo.saida ?? SAIDA_DO_ATIVO }] as const] : [],
+      ),
+    ),
     preamps: circuito.pecas.flatMap((p) =>
       p.tipo === 'preamp' ? [{ id: p.id, entradas: [...new Set(entradasDe(p).map(no))], saida: no(`${p.id}.saida`) }] : [],
     ),
@@ -400,7 +418,8 @@ function lerMultimetro(banca: Bancada, lig: Ligacoes): number | null {
   return tensao(ponta)?.re ?? null
 }
 
-type Ligado = (preamp: string) => boolean
+/** Recebe o id de um preamp ou de um captador ativo. */
+type Ligado = (id: string) => boolean
 
 /** Resposta complexa em qualquer nó, pela manga, para cada bobina, com 1 V em uma por vez. */
 function medirSinais(banca: Bancada, lig: Ligacoes, frequencia: number, ligado: Ligado): { curto: boolean; em: (no: number) => Complexo }[] {
@@ -413,6 +432,7 @@ function medirSinais(banca: Bancada, lig: Ligacoes, frequencia: number, ligado: 
     ...banca.capacitores.map((c) => ({ a: c.a, b: c.b, y: { re: 0, im: omega * c.capacitancia } })),
     { a: ponta, b: manga, y: { re: 1 / CARGA_AMPLIFICADOR, im: 0 } },
   ]
+  for (const [id, a] of banca.ativos) if (ligado(id)) elementos.push({ a: a.sinal, b: a.terra, y: { re: 1 / a.saida, im: 0 } })
   // Entrada e saída no mesmo ponto: o preamp não faz nada.
   const preamps = banca.preamps.filter((p) => ligado(p.id) && !p.entradas.includes(p.saida))
   for (const p of preamps) {
@@ -423,9 +443,12 @@ function medirSinais(banca: Bancada, lig: Ligacoes, frequencia: number, ligado: 
 
   return banca.bobinas.map((bobina) => {
     if (bobina.mais === bobina.menos) return { curto: true, em: () => ZERO }
+    const ativo = banca.ativos.get(bobina.captador)
+    if (ativo && !ligado(bobina.captador)) return { curto: false, em: () => ZERO }
     // 1 V em série com a bobina ou com o piezo, trocado pela fonte de corrente equivalente.
+    const interna = ativo?.saida ?? bobina.resistencia
     const corrente: Complexo =
-      bobina.resistencia !== undefined ? { re: 1 / bobina.resistencia, im: 0 } : { re: 0, im: omega * bobina.capacitancia! }
+      interna !== undefined ? { re: 1 / interna, im: 0 } : { re: 0, im: omega * bobina.capacitancia! }
     const injecoes = [
       { no: bobina.mais, corrente },
       { no: bobina.menos, corrente: sub(ZERO, corrente) },
@@ -458,7 +481,7 @@ function haCaminho(banca: Bancada, lig: Ligacoes, a: number, b: number): boolean
 
 interface Medida {
   leitura: number | null
-  /** A saída de um preamp vai ao jack. */
+  /** A saída de um preamp ou de um captador ativo vai ao jack. */
   ativo: boolean
   /** Módulo e sinal da resposta de cada bobina no jack. */
   respostas: Complexo[]
@@ -517,14 +540,16 @@ export function testar(circuito: Circuito, estado?: Estado): ResultadoTeste {
     const banca = montar(circuito, c, meio)
     const chega = (ligado: Ligado) => {
       const sinais = medirSinais(banca, lig, FREQUENCIA, ligado)
-      return (t: string) => sinais.some((s) => Math.sqrt(modulo2(s.em(banca.no(t)))) > LIMIAR_ABSOLUTO)
+      return (t: string, de?: 'ativo' | 'passivo') =>
+        sinais.some((s, i) =>
+          (de === undefined || (de === 'ativo') === banca.ativos.has(banca.bobinas[i]!.captador)) && Math.sqrt(modulo2(s.em(banca.no(t)))) > LIMIAR_ABSOLUTO)
     }
-    return { sinal: chega(() => true), sinalDireto: chega(() => false), caminho: (a, b) => haCaminho(banca, lig, banca.no(a), banca.no(b)) }
+    return { sinal: chega(() => true), sinalDireto: chega((id) => banca.ativos.has(id)), caminho: (a, b) => haCaminho(banca, lig, banca.no(a), banca.no(b)) }
   }
   diagnosticos.push(...conferirPreamps(circuito, jack, chaves, sondar, base.ativo))
   // Estes já dizem por que nada chega ao jack.
   const explicado = diagnosticos.some((d) => d.gravidade === 'erro' && ['preamp-trocado', 'preamp-sem-entrada', 'preamp-sem-saida'].includes(d.codigo))
-  if (base.ativo) avisar('preamp-sem-leitura', 'info', 'Com preamp, o multímetro no jack não mostra os captadores. Isso é normal.', [jack.id])
+  if (base.ativo) avisar('ativo-sem-leitura', 'info', `Com ${circuito.pecas.some((p) => p.tipo === 'preamp') ? 'preamp' : 'captador ativo'}, o multímetro no jack não mostra as bobinas. Isso é normal.`, [jack.id])
 
   // Botão que corta o som: normal, desde que abri-lo traga o som de volta.
   if (atual.ativas.length === 0 && base.ativas.length > 0) {
@@ -683,7 +708,22 @@ export function testar(circuito: Circuito, estado?: Estado): ResultadoTeste {
     avisar('jack-invertido', 'erro', 'O terra está na ponta do jack. Troque os dois fios do jack.', [jack.id])
   }
 
-  const semManga = aterramentos.filter((p) => !naPonta.includes(p) && !ilhas(p.id).has(lig.manga))
+  const doAtivo = circuito.pecas.flatMap((p) => (p.tipo === 'captador' ? [p.ativo] : []))
+  const pedido = doAtivo[0]?.potenciometro
+  if (pedido !== undefined && doAtivo.every((a) => a?.potenciometro === pedido)) {
+    const outroValor = pots.filter((p) => Math.abs(p.resistencia / pedido - 1) > TOLERANCIA)
+    if (outroValor.length > 0) {
+      avisar('pot-do-ativo', 'aviso', `O captador ativo pede ${(pedido / 1000).toLocaleString('pt-BR')} kΩ: ${listar(outroValor)}.`, outroValor.map((p) => p.id))
+    }
+  }
+  const soltaAsCordas = doAtivo.length > 0 && doAtivo.every((a) => a?.cordasSoltas)
+  const ponte = circuito.pecas.filter((p) => soltaAsCordas && p.tipo === 'ponto' && p.formato === 'ponte')
+  const noTerra = ponte.filter((p) => ilhas(p.id).has(lig.manga))
+  if (noTerra.length > 0) {
+    avisar('cordas-no-terra', 'aviso', `As cordas estão no terra: ${listar(noTerra)}. O manual destes captadores manda soltar esse fio, pelo risco de choque.`, noTerra.map((p) => p.id))
+  }
+
+  const semManga = aterramentos.filter((p) => !naPonta.includes(p) && !ponte.includes(p) && !ilhas(p.id).has(lig.manga))
   if (semManga.length > 0) {
     avisar('terra-solto', 'aviso', `Não chega à manga do jack: ${listar(semManga)}.`, semManga.map((p) => p.id))
   }
@@ -695,8 +735,8 @@ export function testar(circuito: Circuito, estado?: Estado): ResultadoTeste {
   // O brilho compara com os volumes abertos e o resto como está, para o tone não apagar a cor.
   const semCorte = { ...giros, ...todosEm(volumes, 1), ...todosEm(volumes.filter((p) => invertidos.includes(p)), 0) }
   const cheias = [medir(semCorte), ...(outros.length > 0 ? [0, 0.5, 1].map((g) => medir({ ...semCorte, ...todosEm(outros, g) })) : [])]
-  // O que soa de verdade: preamp sem energia ou sem terra não deixa passar.
-  const ligados = preampsLigados(circuito, jack, chaves)
+  // O que soa de verdade: preamp ou captador ativo sem energia ou sem terra não deixa passar.
+  const ligados = pecasLigadas(circuito, jack, chaves)
   const real = medir(giros, { ligado: (id) => ligados.has(id) })
   const modulo = (m: Medida, i: number) => Math.sqrt(modulo2(m.respostas[i]!))
   const nivel = (i: number) => {
@@ -720,7 +760,7 @@ function unirBobinas(banca: Bancada, lig: Ligacoes, ativas: number[]): Record<st
   const jack = [banca.no(lig.ponta), banca.no(lig.manga)]
   for (const id of new Set(banca.bobinas.map((b) => b.captador))) {
     const par = banca.bobinas.flatMap((b, i) => (b.captador === id ? [{ ...b, i }] : []))
-    if (par.length !== 2 || !par.every((b) => ativas.includes(b.i))) continue
+    if (banca.ativos.has(id) || par.length !== 2 || !par.every((b) => ativas.includes(b.i))) continue
     const [x, y] = par as [(typeof par)[0], (typeof par)[0]]
     const comuns = [x.mais, x.menos].filter((n) => n === y.mais || n === y.menos)
     if (comuns.length === 2) unioes[id] = 'paralelo'
@@ -736,7 +776,7 @@ interface Opcoes {
   chaves?: Record<string, number>
   semPot?: string
   frequencia?: number
-  /** Ausente: todos os preamps funcionam. */
+  /** Ausente: todos os preamps e captadores ativos funcionam. */
   ligado?: Ligado
 }
 
@@ -771,7 +811,7 @@ function medirTudo(
     return { captador, bobina, situacao: 'sem-sinal', polaridade: 0 }
   })
   const ativas = bobinas.flatMap((b, i) => (b.situacao === 'ativa' ? [i] : []))
-  const ativo = banca.preamps.some((p) => haCaminho(banca, lig, p.saida, ponta))
+  const ativo = [...banca.preamps.map((p) => p.saida), ...[...banca.ativos.values()].map((a) => a.sinal)].some((s) => haCaminho(banca, lig, s, ponta))
   return {
     leitura: ativo ? null : lerMultimetro(banca, lig),
     ativo,
@@ -796,6 +836,8 @@ function terminaisSoltos(
     [...ilhas(t)].every((x) => x === t || pontos.has(x) || proprios.includes(x))
 
   return circuito.pecas.flatMap((p) => {
+    // O terra e o + têm avisos próprios.
+    if (p.tipo === 'captador' && p.ativo) return isolado(`${p.id}.sinal`, []) ? [{ id: `${p.id}.sinal`, nome: `${p.nome}, sinal` }] : []
     if (p.tipo === 'captador' && p.condutores === 2) {
       const par = terminaisDe(p).filter((t) => !pontos.has(t))
       return par.filter((t) => isolado(t, par)).map((id) => ({ id, nome: `${p.nome} ${id.endsWith('.mais') ? '+' : '−'}` }))

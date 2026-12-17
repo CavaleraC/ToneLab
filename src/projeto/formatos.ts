@@ -1,4 +1,4 @@
-import type { Captador, Peca, Ponto } from '../motor/tipos.ts'
+import type { Captador, DadosDoAtivo, Peca, Ponto } from '../motor/tipos.ts'
 import type { Projeto } from './esquema.ts'
 
 /** Formatos de captador e número de cordas. As cordas só mudam o desenho, nunca o teste. */
@@ -44,6 +44,16 @@ export const jaVemUnido = (f: Formato) => f === 'precision' || f === 'boca-hum'
 /** Nomes das bobinas, na ordem. No Precision, cada metade cobre parte das cordas. */
 export const nomesDasBobinas = (f: Formato): string[] =>
   ehPiezo(f) ? ['Piezo'] : f === 'precision' ? ['Metade grave', 'Metade aguda'] : temDuasBobinas(f) ? ['North Coil', 'South Coil'] : ['Bobina']
+
+/** Bobinas do captador ativo: as do formato, salvo quando a ficha mostra outras barras. */
+export const bobinasDoAtivo = (f: Formato, a: DadosDoAtivo): string[] =>
+  a.barras === 'uma' ? ['Bobina'] : nomesDasBobinas(a.barras === 'divididas' ? 'precision' : f)
+
+/** A peça de um captador ativo. Os fios são sempre três, seja qual for o formato. */
+export const pecaDoAtivo = (f: Formato, a: DadosDoAtivo): Pick<Captador, 'formato' | 'bobinas' | 'ativo'> => {
+  const { formato } = marcasDoFormato(f)
+  return { ...(formato && { formato }), bobinas: bobinasDoAtivo(f, a).map((nome, i) => ({ id: 'ab'[i]!, nome })), ativo: a }
+}
 
 /** O que o formato diz sobre a peça. Humbucker e single se deduzem das bobinas. */
 export const marcasDoFormato = (f: Formato): Pick<Captador, 'formato' | 'condutores' | 'semShield'> => ({

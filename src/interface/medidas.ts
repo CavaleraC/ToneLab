@@ -69,6 +69,9 @@ function deFrente(peca: Peca): Medidas {
   })
   switch (peca.tipo) {
     case 'captador': {
+      if (peca.ativo) {
+        return fila(210, 120, (['sinal', 'terra', 'mais'] as const).map((t, i) => [`${peca.id}.${t}`, 63 + i * 42, t === 'mais' ? '+' : t]))
+      }
       const todos = terminaisDe(peca)
       const pinos = todos.filter((t) => !t.endsWith('.shield'))
       const shield = todos.filter((t) => t.endsWith('.shield'))

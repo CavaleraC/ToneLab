@@ -10,6 +10,8 @@ const obp3: Origem = { selo: 'Fabricante', fonte: 'Diagrama de ligação do Agui
 const bqc: Origem = { selo: 'Fabricante', fonte: 'Manual EMG BQC Control, 0230-0203K' }
 const b125: Origem = { selo: 'Fabricante', fonte: 'Manual EMG BQC-HZ System, 0230-0215' }
 
+const b118: Origem = { selo: 'Fabricante', fonte: 'Manual EMG BQC System, 0230-0217' }
+
 const pot = (id: string, nome: string, fios: string[], resistencia: number, curva: 'linear' | 'audio10'): ControleDePreamp => ({
   id, nome, tipo: 'pot', fios, resistencia, curva,
 })
@@ -68,6 +70,17 @@ export const PREAMPS: PreampDoCatalogo[] = [
     cores: { entrada: 'branco', ...CORES_EMG },
     origem: bqc,
     observacao: 'O manual recomenda 18 V. Os controles já vêm montados.',
+  },
+  {
+    modelo: 'EMG B118 (balanço para ativos)',
+    marca: 'EMG',
+    entradas: 2,
+    tensoes: [9, 18],
+    aceita: 'ativo',
+    controles: [placa('balanco', 'Balanço')],
+    cores: { entrada1: 'branco', entrada2: 'branco', ...CORES_EMG },
+    origem: b118,
+    observacao: 'Para captador passivo, o manual indica o B125.',
   },
   {
     modelo: 'EMG B125 (balanço ativo)',

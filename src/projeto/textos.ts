@@ -30,8 +30,9 @@ export function resistenciaTotal(c: Pick<Captador, 'bobinas' | 'internas'>): num
 /** A capacitância do piezo, em farads. `null` nos captadores magnéticos. */
 export const capacitanciaDoPiezo = (c: Pick<Captador, 'bobinas'>): number | null => c.bobinas[0]?.capacitancia ?? null
 
-/** O valor que identifica o captador: resistência ou, no piezo, capacitância. */
-export function valorDoCaptador(c: Pick<Captador, 'bobinas' | 'internas'>): string {
+/** O valor que identifica o captador: resistência ou, no piezo, capacitância. O ativo não tem nenhum dos dois. */
+export function valorDoCaptador(c: Pick<Captador, 'bobinas' | 'internas' | 'ativo'>): string {
+  if (c.ativo) return 'Ativo'
   const piezo = capacitanciaDoPiezo(c)
   return piezo !== null ? formatarCapacitancia(piezo) : formatarResistencia(resistenciaTotal(c) ?? 0)
 }
@@ -74,7 +75,7 @@ export function nomeDoTerminal(pecas: Peca[], terminal: string): string {
     return fio.includes('.') ? `${p.nome}, ${nome}` : `${p.nome} ${nome.toLowerCase()}`
   }
   if (p.tipo === 'bateria') return `${p.nome} ${fim === 'mais' ? '+' : '−'}`
-  if (p.tipo !== 'captador') return `${p.nome} ${fim}`
+  if (p.tipo !== 'captador' || p.ativo) return `${p.nome} ${fim === 'mais' ? '+' : fim}`
   if (fim === 'shield') return `${p.nome}, Shield`
   const bobina = p.bobinas.length > 1 && p.condutores !== 2 ? `, ${p.bobinas.find((b) => b.id === partes[1])?.nome}` : ''
   return `${p.nome}${bobina} ${fim === 'mais' ? '+' : '−'}`

@@ -65,6 +65,7 @@ export function PainelOhmimetro() {
           Com os outros fios soltos: <strong>{formatarOhms(leitura.solta)}</strong>
         </p>
       )}
+      {peca?.tipo === 'captador' && peca.ativo && <p className="pb-1">Captador ativo: o multímetro não mostra as bobinas, e isso é normal.</p>}
       {piezoAberto && <p className="pb-1">Piezo: o multímetro não lê nada, e isso é normal.</p>}
       <div role="radiogroup" aria-label="Ponta que o clique move" className="mt-1 space-y-1">
         {(['vermelha', 'preta'] as const).map((ponta) => {
@@ -109,7 +110,7 @@ export function PainelOhmimetro() {
         Mede com a guitarra montada, do jeito que a chave e os botões estão. Capacitor e piezo aparecem como abertos.
       </p>
       {pecas.some((p) => p.tipo === 'bateria') && (
-        <p className="pt-1 text-xs opacity-80">Na guitarra de verdade, tire a bateria antes de medir. O preamp por dentro aparece como aberto.</p>
+        <p className="pt-1 text-xs opacity-80">Na guitarra de verdade, tire a bateria antes de medir. Preamp e captador ativo aparecem como abertos por dentro.</p>
       )}
     </section>
   )

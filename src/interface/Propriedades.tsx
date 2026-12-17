@@ -424,11 +424,20 @@ function DadosDoCaptador({ peca }: { peca: Captador }) {
     ['Indutância', numero(peca.indutancia, 1, 'H'), peca.indutancia && `${peca.indutancia.origem.selo}: ${peca.indutancia.origem.fonte}`],
     ['Capacitância', numero(peca.capacitancia, 1e12, 'pF'), peca.capacitancia && `${peca.capacitancia.origem.selo}: ${peca.capacitancia.origem.fonte}`],
   ]
+  const a = peca.ativo
+  const simples = (n: number | undefined, fator: number, unidade: string) =>
+    n === undefined ? 'não informado' : `${(n * fator).toLocaleString('pt-BR', { maximumFractionDigits: 2 })} ${unidade}`
+  const doAtivo: [string, string][] = [
+    ['Impedância de saída', simples(a?.saida, 1e-3, 'kΩ')],
+    ['Tensão máxima', simples(a?.tensaoMaxima, 1, 'V')],
+    ['Consumo', simples(a?.consumo, 1e6, 'µA')],
+    ['Volume e tone que pede', simples(a?.potenciometro, 1e-3, 'kΩ')],
+  ]
   const linhas: [string, string, string?][] = [
     ...(uniao ? [['Bobinas agora', `em ${UNIOES[uniao]}`] as [string, string]] : []),
     ['Marca', peca.marca ?? 'não informado'],
     // No piezo, a capacitância já está no campo de cima, e não há indutância.
-    ...(capacitanciaDoPiezo(peca) !== null ? [] : magnetico),
+    ...(a ? doAtivo : capacitanciaDoPiezo(peca) !== null ? [] : magnetico),
   ]
   return (
     <>
@@ -443,7 +452,16 @@ function DadosDoCaptador({ peca }: { peca: Captador }) {
           </div>
         ))}
       </dl>
-      {peca.condutores === 2 && <p>Só 2 fios: as bobinas estão em {peca.internas ?? 'série'} por dentro e não dá para fazer split.</p>}
+      {a && (
+        <>
+          <p className="text-xs opacity-80">
+            {peca.origem.selo}: {peca.origem.fonte}.
+          </p>
+          {a.cordasSoltas && <p>O manual manda não ligar as cordas ao terra.</p>}
+          <p>O multímetro não mostra as bobinas: há um amplificador dentro.</p>
+        </>
+      )}
+      {!a && peca.condutores === 2 && <p>Só 2 fios: as bobinas estão em {peca.internas ?? 'série'} por dentro e não dá para fazer split.</p>}
       {peca.observacao && <p>{peca.observacao}</p>}
       <label className="flex items-start gap-2">
         <input

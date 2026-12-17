@@ -27,10 +27,20 @@ const positivo = z.number().min(1e-18).max(1e12)
 
 const valor = z.object({ valor: positivo, origem })
 const cordas = z.number().int().min(4).max(8)
+/** Comum ao projeto e ao cadastro de captadores. */
+export const dadosDoAtivo = z.object({
+  saida: positivo.optional(),
+  tensaoMaxima: positivo.optional(),
+  consumo: positivo.optional(),
+  potenciometro: positivo.optional(),
+  cordasSoltas: z.literal(true).optional(),
+  barras: z.enum(['uma', 'divididas']).optional(),
+})
 const captador = z.object({
   tipo: z.literal('captador'),
   ...base,
-  bobinas: z.array(z.union([z.object({ ...base, resistencia: positivo }), z.object({ ...base, capacitancia: positivo })])).min(1),
+  bobinas: z.array(z.union([z.object({ ...base, resistencia: positivo }), z.object({ ...base, capacitancia: positivo }), z.strictObject(base)])).min(1),
+  ativo: dadosDoAtivo.optional(),
   origem,
   marca: z.string().optional(),
   modelo: z.string().optional(),

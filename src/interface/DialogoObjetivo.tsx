@@ -59,7 +59,7 @@ export function DialogoObjetivo({ comando }: { comando: Comando }) {
                           onChange={(e) => definir(i, c.id, Number(e.target.value))}
                         >
                           <option value={0}>Mudo</option>
-                          {c.bobinas.map((b, n) => (
+                          {c.bobinas.map((b, n) => c.ativo && n + 1 < c.bobinas.length ? null : (
                             <option key={b.id} value={n + 1}>
                               {c.bobinas.length === 1 ? 'Ligado' : n + 1 === c.bobinas.length ? 'Completo' : 'Uma bobina'}
                             </option>

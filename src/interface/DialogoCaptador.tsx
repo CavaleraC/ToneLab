@@ -29,7 +29,7 @@ export function DialogoCaptador({ inicial, titulo, aoGuardar, aoFechar }: Props)
     <JanelaDeCadastro
       aberta={inicial !== null}
       titulo={titulo}
-      descricao="Só nome, formato e resistência são obrigatórios. No piezo, a capacitância fica no lugar da resistência. Deixe em branco o que não souber."
+      descricao="Só nome, formato e resistência são obrigatórios. No piezo, a capacitância fica no lugar da resistência. No captador ativo, não há valor obrigatório. Deixe em branco o que não souber."
       aoFechar={aoFechar}
     >
       {inicial && <Formulario key={inicial.id} inicial={inicial} aoGuardar={aoGuardar} />}
@@ -65,31 +65,45 @@ function Formulario({ inicial, aoGuardar }: { inicial: CaptadorProprio; aoGuarda
   const [invertida, setInvertida] = useState(inicial.polaridadeInvertida ?? false)
   const [cores, setCores] = useState<Record<string, CorDeFio>>(inicial.cores ?? {})
   const [observacao, setObservacao] = useState(inicial.observacao ?? '')
+  const [marcouAtivo, setMarcouAtivo] = useState(inicial.ativo !== undefined)
+  const [saida, setSaida] = useState(escrever(inicial.ativo?.saida, 1e-3))
+  const [maxima, setMaxima] = useState(escrever(inicial.ativo?.tensaoMaxima, 1))
+  const [consumo, setConsumo] = useState(escrever(inicial.ativo?.consumo, 1e6))
+  const [pot, setPot] = useState(escrever(inicial.ativo?.potenciometro, 1e-3))
+  const [cordasSoltas, setCordasSoltas] = useState(inicial.ativo?.cordasSoltas ?? false)
   const [tentou, setTentou] = useState(false)
 
   const piezo = ehPiezo(formato)
-  const unido = jaVemUnido(formato)
-  const bobinas = temDuasBobinas(formato)
+  const ativo = marcouAtivo && !piezo
+  const unido = !ativo && jaVemUnido(formato)
+  const bobinas = !ativo && temDuasBobinas(formato)
   // Quem já vem unido sai em dois fios: só o total se mede.
   const escolheFios = bobinas && !unido
   const doisFios = unido || (escolheFios && marcouDoisFios)
   const emParalelo = escolheFios && doisFios && paralelo
   const duas = escolheFios && porBobina
   const [primeira, segunda] = nomesDasBobinas(formato)
-  const pinos: [string, string][] = !bobinas
+  const pinos: [string, string][] = ativo
+    ? [['sinal', 'Sinal'], ['terra', 'Terra'], ['mais', '+']]
+    : !bobinas
     ? [['a.mais', '+'], ['a.menos', '−']]
     : doisFios
       ? [['a.mais', '+'], ['b.menos', '−']]
       : [['a.mais', 'North Coil +'], ['a.menos', 'North Coil −'], ['b.mais', 'South Coil +'], ['b.menos', 'South Coil −']]
 
-  const valores = { r1: ler(r1, 1e-3), r2: ler(r2, 1e-3), l: ler(l, 1), c: ler(c, 1e12), cp: ler(cp, 1e9) }
+  const valores = { r1: ler(r1, 1e-3), r2: ler(r2, 1e-3), l: ler(l, 1), c: ler(c, 1e12), cp: ler(cp, 1e9),
+    saida: ler(saida, 1e-3), maxima: ler(maxima, 1), consumo: ler(consumo, 1e6), pot: ler(pot, 1e-3) }
   const erros = {
     nome: nome.trim() === '' ? 'Dê um nome ao captador.' : '',
     cp: piezo && valores.cp == null ? 'Digite a capacitância em nF. Exemplo: 10.' : '',
-    r1: !piezo && valores.r1 == null ? 'Digite a resistência em kΩ. Exemplo: 8,2.' : '',
+    r1: !piezo && !ativo && valores.r1 == null ? 'Digite a resistência em kΩ. Exemplo: 8,2.' : '',
     r2: duas && valores.r2 == null ? 'Digite a resistência em kΩ. Exemplo: 4,1.' : '',
-    l: !piezo && valores.l === null ? 'Digite um número em henries ou deixe em branco.' : '',
-    c: !piezo && valores.c === null ? 'Digite um número em picofarads ou deixe em branco.' : '',
+    l: !piezo && !ativo && valores.l === null ? 'Digite um número em henries ou deixe em branco.' : '',
+    c: !piezo && !ativo && valores.c === null ? 'Digite um número em picofarads ou deixe em branco.' : '',
+    saida: ativo && valores.saida === null ? 'Digite um número em kΩ ou deixe em branco.' : '',
+    maxima: ativo && valores.maxima === null ? 'Digite um número em volts ou deixe em branco.' : '',
+    consumo: ativo && valores.consumo === null ? 'Digite um número em µA ou deixe em branco.' : '',
+    pot: ativo && valores.pot === null ? 'Digite um número em kΩ ou deixe em branco.' : '',
   }
   const erro = (campo: keyof typeof erros) => (tentou ? erros[campo] : '')
 
@@ -106,15 +120,26 @@ function Formulario({ inicial, aoGuardar }: { inicial: CaptadorProprio; aoGuarda
       id: inicial.id,
       nome: nome.trim(),
       formato,
-      resistencias: piezo ? [] : duas ? [valores.r1!, valores.r2!] : [valores.r1!],
+      resistencias: piezo || ativo ? [] : duas ? [valores.r1!, valores.r2!] : [valores.r1!],
+      ...(ativo && {
+        ativo: {
+          ...(valores.saida != null && { saida: valores.saida }),
+          ...(valores.maxima != null && { tensaoMaxima: valores.maxima }),
+          ...(valores.consumo != null && { consumo: valores.consumo }),
+          ...(valores.pot != null && { potenciometro: valores.pot }),
+          ...(cordasSoltas && { cordasSoltas: true as const }),
+          // Só vem de uma cópia do catálogo, e vale para o formato dela.
+          ...(formato === inicial.formato && inicial.ativo?.barras && { barras: inicial.ativo.barras }),
+        },
+      }),
       fonte,
       ...(fonte === 'copia' && inicial.copiadoDe && { copiadoDe: inicial.copiadoDe }),
       ...(marca.trim() && { marca: marca.trim() }),
       ...(escolheFios && doisFios && { condutores: 2 as const }),
       ...(emParalelo && { internas: 'paralelo' as const }),
       ...(invertida && { polaridadeInvertida: true }),
-      ...(!piezo && valores.l != null && { indutancia: valores.l }),
-      ...(piezo ? { capacitancia: valores.cp! } : valores.c != null && { capacitancia: valores.c }),
+      ...(!piezo && !ativo && valores.l != null && { indutancia: valores.l }),
+      ...(piezo ? { capacitancia: valores.cp! } : !ativo && valores.c != null && { capacitancia: valores.c }),
       ...(Object.keys(usadas).length > 0 && { cores: usadas }),
       ...(observacao.trim() && { observacao: observacao.trim() }),
     })
@@ -146,6 +171,12 @@ function Formulario({ inicial, aoGuardar }: { inicial: CaptadorProprio; aoGuarda
             </div>
           </div>
         ))}
+        {!piezo && (
+          <label className="mt-2 flex items-center gap-2">
+            <input type="checkbox" className="accent-baquelite" checked={marcouAtivo} onChange={(e) => setMarcouAtivo(e.target.checked)} />
+            Captador ativo: tem fio para a bateria
+          </label>
+        )}
         {unido && (
           <p className="mt-2">As duas {formato === 'precision' ? 'metades' : 'bobinas'} já vêm em série, com dois fios e sem shield.</p>
         )}
@@ -168,7 +199,7 @@ function Formulario({ inicial, aoGuardar }: { inicial: CaptadorProprio; aoGuarda
       </fieldset>
 
       <fieldset>
-        <legend className="pb-1 font-semibold">{piezo ? 'Capacitância' : 'Resistência'}</legend>
+        <legend className="pb-1 font-semibold">{ativo ? 'Dados do captador ativo (opcional)' : piezo ? 'Capacitância' : 'Resistência'}</legend>
         {escolheFios && (
           <label className="mb-2 flex items-center gap-2">
             <input type="checkbox" className="accent-baquelite" checked={porBobina} onChange={(e) => setPorBobina(e.target.checked)} />
@@ -176,7 +207,22 @@ function Formulario({ inicial, aoGuardar }: { inicial: CaptadorProprio; aoGuarda
           </label>
         )}
         <div className="grid grid-cols-2 items-start gap-3">
-          {piezo ? (
+          {ativo ? (
+            (
+              [
+                ['saida', 'Impedância de saída (kΩ)', saida, setSaida],
+                ['maxima', 'Tensão máxima (V)', maxima, setMaxima],
+                ['consumo', 'Consumo (µA)', consumo, setConsumo],
+                ['pot', 'Volume e tone que pede (kΩ)', pot, setPot],
+              ] as const
+            ).map(([campo, rotulo, valor, mudar]) => (
+              <Campo key={campo} rotulo={rotulo} erro={erro(campo)}>
+                {(p) => (
+                  <input {...p} name={campo} inputMode="decimal" placeholder="Não informado" value={valor} onChange={(e) => mudar(e.target.value)} />
+                )}
+              </Campo>
+            ))
+          ) : piezo ? (
             <Campo rotulo="Total (nF)" erro={erro('cp')} nota={formato === 'contato3' ? 'Dos três discos juntos.' : undefined}>
               {(p) => <input {...p} name="cp" inputMode="decimal" value={cp} onChange={(e) => setCp(e.target.value)} />}
             </Campo>
@@ -208,9 +254,15 @@ function Formulario({ inicial, aoGuardar }: { inicial: CaptadorProprio; aoGuarda
             )}
           </Campo>
         </div>
+        {ativo && (
+          <label className="mt-2 flex items-start gap-2">
+            <input type="checkbox" className="mt-0.5 accent-baquelite" checked={cordasSoltas} onChange={(e) => setCordasSoltas(e.target.checked)} />
+            O manual manda não ligar as cordas ao terra
+          </label>
+        )}
       </fieldset>
 
-      <fieldset hidden={piezo}>
+      <fieldset hidden={piezo || ativo}>
         <legend className="pb-1 font-semibold">Para a curva de timbre (opcional)</legend>
         <div className="grid grid-cols-2 items-start gap-3">
           <Campo rotulo="Indutância (H)" erro={erro('l')}>
@@ -249,7 +301,7 @@ function Formulario({ inicial, aoGuardar }: { inicial: CaptadorProprio; aoGuarda
           ))}
         </div>
         {escolheFios && <p className="pt-1 text-xs opacity-80">O shield é a malha do cabo, sem cor. Ele já vem na peça.</p>}
-        {formato === 'humbucker' && !doisFios && (
+        {formato === 'humbucker' && !ativo && !doisFios && (
           <div className="mt-2 flex flex-wrap items-center gap-2">
             {CORES_POR_MARCA.map((m) => (
               <button key={m.marca} type="button" className="botao" title={`${m.selo}: ${m.fonte}`} onClick={() => setCores(m.cores)}>

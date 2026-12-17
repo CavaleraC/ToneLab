@@ -23,6 +23,7 @@ export function identificar(p: Peca): { tipo: string; variacao: string } {
       const f = formatoDe(p)
       const modelo = p.modelo ?? modeloPelaFonte(p) ?? p.marca ?? 'Modelo não informado'
       if (ehPiezo(f)) return { tipo: FORMATOS[f], variacao: `${modelo}. ${valorDoCaptador(p)}, 2 fios` }
+      if (p.ativo) return { tipo: `Captador ${FORMATOS[f]} ativo`, variacao: `${modelo}. 3 fios: sinal, terra e +` }
       return {
         tipo: instrumentoDoFormato(f) === 'violao' ? `Captador de ${FORMATOS[f].toLowerCase()}` : `Captador ${FORMATOS[f]}`,
         variacao: `${modelo}. ${p.bobinas.length > 1 ? `${p.bobinas.length} bobinas` : '1 bobina'}, ${fiosDe(p)}`,

@@ -8,10 +8,11 @@ export function falha(mensagem: string): never {
 export const positivo = (valor: number) => Number.isFinite(valor) && valor > 0
 
 /** Inclui os pontos internos que um captador de 2 condutores não deixa soldar. */
-export const todosDoCaptador = (c: Captador) => c.bobinas.flatMap((b) => [`${c.id}.${b.id}.mais`, `${c.id}.${b.id}.menos`])
+export const todosDoCaptador = (c: Captador) =>
+  c.ativo ? ['sinal', 'terra', 'mais'].map((t) => `${c.id}.${t}`) : c.bobinas.flatMap((b) => [`${c.id}.${b.id}.mais`, `${c.id}.${b.id}.menos`])
 
 /** A malha do cabo do humbucker. Não toca em nenhuma bobina: só os fios a ligam a algo. */
-export const shieldDe = (c: Captador) => (c.bobinas.length > 1 && !c.semShield ? [`${c.id}.shield`] : [])
+export const shieldDe = (c: Captador) => (c.bobinas.length > 1 && !c.semShield && !c.ativo ? [`${c.id}.shield`] : [])
 
 /** A chave da peça: ela mesma, ou a que vem no potenciômetro push-pull. */
 export function seletorDe(peca: Peca): Seletor | undefined {
@@ -25,7 +26,7 @@ export function terminaisDe(peca: Peca): string[] {
   switch (peca.tipo) {
     case 'captador':
       return [
-        ...(peca.condutores === 2
+        ...(peca.condutores === 2 && !peca.ativo
           ? [`${peca.id}.${peca.bobinas[0]!.id}.mais`, `${peca.id}.${peca.bobinas.at(-1)!.id}.menos`]
           : todosDoCaptador(peca)),
         ...shieldDe(peca),

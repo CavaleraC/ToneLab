@@ -1,12 +1,12 @@
 /**
- * Regras do preamp: energia, entrada e saída, e fios dos controles. O circuito de dentro não
+ * Regras da energia, comuns ao preamp e ao captador ativo, e do preamp: entrada e saída, e fios dos controles. O circuito de dentro não
  * é simulado. O que o preamp pede vem do cadastro dele.
  */
 import { agruparFios, falha, listar, positivo, terminaisDe, unirFios, variarChaves } from './nos.ts'
-import type { Circuito, CodigoDiagnostico, ControleDePreamp, Diagnostico, Jack, Potenciometro, Preamp } from './tipos.ts'
+import type { Captador, Circuito, CodigoDiagnostico, ControleDePreamp, Diagnostico, Jack, Peca, Potenciometro, Preamp } from './tipos.ts'
 
 /** Diferença que ainda conta como o mesmo valor: a tolerância comum de um potenciômetro é 20%. */
-const TOLERANCIA = 0.25
+export const TOLERANCIA = 0.25
 
 const PONTAS: Record<ControleDePreamp['tipo'], string[]> = {
   placa: [''],
@@ -74,12 +74,15 @@ function medirForca(circuito: Circuito, jack: Jack, chaves: Record<string, numbe
   }
 }
 
-/** Preamps com energia e terra, com o plugue no jack. */
-export function preampsLigados(circuito: Circuito, jack: Jack, chaves: Record<string, number>): Set<string> {
+/** O que precisa de bateria para o sinal passar. */
+const precisaDeBateria = (p: Peca): p is Preamp | Captador => p.tipo === 'preamp' || (p.tipo === 'captador' && p.ativo !== undefined)
+
+/** Preamps e captadores ativos com energia e terra, com o plugue no jack. */
+export function pecasLigadas(circuito: Circuito, jack: Jack, chaves: Record<string, number>): Set<string> {
   const forca = medirForca(circuito, jack, chaves, true)
-  const ligado = (p: Preamp) =>
+  const ligado = (p: Peca) =>
     forca.curto.length === 0 && forca.unidos(`${p.id}.terra`, `${jack.id}.manga`) && (forca.tensao(`${p.id}.mais`, `${p.id}.terra`) ?? 0) > 0
-  return new Set(circuito.pecas.flatMap((p) => (p.tipo === 'preamp' && ligado(p) ? [p.id] : [])))
+  return new Set(circuito.pecas.flatMap((p) => (precisaDeBateria(p) && ligado(p) ? [p.id] : [])))
 }
 
 // ------------------------------------------------------------------ controles
@@ -185,8 +188,8 @@ export function potsDeControle(circuito: Circuito, chaves: Record<string, number
 export interface Sonda {
   /** Algum captador chega ao terminal, com os preamps funcionando. */
   sinal: (terminal: string) => boolean
-  /** O mesmo, sem passar por nenhum preamp. */
-  sinalDireto: (terminal: string) => boolean
+  /** O mesmo, sem passar por nenhum preamp. Com `de`, só de captador desse tipo. */
+  sinalDireto: (terminal: string, de?: 'ativo' | 'passivo') => boolean
   /** Há caminho entre os dois que não passa pela manga. */
   caminho: (a: string, b: string) => boolean
 }
@@ -197,7 +200,7 @@ export function conferirPreamps(
   jack: Jack,
   chaves: Record<string, number>,
   sondar: (chaves: Record<string, number>) => Sonda,
-  /** A saída de um preamp vai ao jack na posição atual. */
+  /** A saída de um preamp ou de um captador ativo vai ao jack na posição atual. */
   ativo: boolean,
 ): Diagnostico[] {
   const preamps = circuito.pecas.filter((p) => p.tipo === 'preamp')
@@ -218,21 +221,28 @@ export function conferirPreamps(
   const sondas = preamps.length > 0 ? cenarios.map(sondar) : []
   const jackEmCurto = forcas.every((f) => f.unidos(ponta, manga))
 
-  for (const p of preamps) {
-    const [mais, terra, saida] = [`${p.id}.mais`, `${p.id}.terra`, `${p.id}.saida`]
-
+  for (const p of circuito.pecas.filter(precisaDeBateria)) {
+    const [mais, terra] = [`${p.id}.mais`, `${p.id}.terra`]
     const semTerra = !forcas[0]!.unidos(terra, manga)
-    if (semTerra) achar('preamp-sem-terra', 'erro', p.nome, terra)
+    if (semTerra) achar('sem-terra', 'erro', p.nome, terra)
     if (curto.size === 0) {
       // Sem o terra, a tensão é julgada pela manga: o defeito dele já está dito.
       const tensoes = forcas.map((f) => f.tensao(mais, semTerra ? manga : terra) ?? 0)
       if (tensoes.some((v) => v < 0)) achar('bateria-invertida', 'erro', p.nome, mais)
-      else if (tensoes[0] === 0 && (ativo || !tensoes.some((v) => v > 0))) achar('preamp-sem-energia', 'erro', p.nome, mais)
-      const errada = tensoes.find((v) => v > 0 && p.tensoes.length > 0 && !p.tensoes.some((t) => t === v))
-      if (errada !== undefined) achar('tensao-errada', 'aviso', `${p.nome} pede ${p.tensoes.join(' ou ')} V e recebe ${errada} V`, mais)
+      else if (tensoes[0] === 0 && (ativo || !tensoes.some((v) => v > 0))) achar('sem-energia', 'erro', p.nome, mais)
+      if (p.tipo === 'captador') {
+        const maxima = p.ativo?.tensaoMaxima
+        const alta = tensoes.find((v) => maxima !== undefined && v > maxima)
+        if (alta !== undefined) achar('tensao-errada', 'aviso', `${p.nome} aceita até ${maxima} V e recebe ${alta} V`, mais)
+      }
+      const errada = tensoes.find((v) => p.tipo === 'preamp' && v > 0 && p.tensoes.length > 0 && !p.tensoes.some((t) => t === v))
+      if (p.tipo === 'preamp' && errada !== undefined) achar('tensao-errada', 'aviso', `${p.nome} pede ${p.tensoes.join(' ou ')} V e recebe ${errada} V`, mais)
       if (semPlugue.every((f) => (f.tensao(mais, terra) ?? 0) > 0)) achar('bateria-sempre-ligada', 'aviso', p.nome, mais)
     }
+  }
 
+  for (const p of preamps) {
+    const saida = `${p.id}.saida`
     const entradas = entradasDe(p)
     if (entradas.some((e) => forcas.every((f) => f.unidos(e, saida)))) {
       achar('preamp-unido', 'erro', p.nome, saida)
@@ -248,7 +258,10 @@ export function conferirPreamps(
         const destinos = [ponta, ...preamps.filter((x) => x !== p).flatMap(entradasDe)]
         if (!jackEmCurto && !sondas.some((s) => destinos.some((d) => s.caminho(saida, d)))) achar('preamp-sem-saida', 'erro', p.nome, saida)
       }
-      if (p.aceita === 'ativo' && entradas.some((e) => sondas.some((s) => s.sinalDireto(e)))) achar('captador-incompativel', 'aviso', p.nome, p.id)
+      const errado = p.aceita === 'ativo' ? 'passivo' : p.aceita === 'passivo' ? 'ativo' : undefined
+      if (errado && entradas.some((e) => sondas.some((s) => s.sinalDireto(e, errado)))) {
+        achar('captador-incompativel', 'aviso', `${p.nome} só aceita captador ${p.aceita} e recebe um ${errado}`, p.id)
+      }
     }
 
     for (const { controle, pot, defeitos } of conferirControles(circuito, p, chaves)) {
@@ -263,8 +276,8 @@ export function conferirPreamps(
   const mensagens: [CodigoDiagnostico, (quem: string) => string][] = [
     ['bateria-em-curto', (q) => `Bateria em curto: ${q}. Separe os fios do + e do −.`],
     ['bateria-invertida', (q) => `Bateria ao contrário: ${q}. Troque os fios do + e do − antes de ligar.`],
-    ['preamp-sem-energia', (q) => `Sem energia: ${q}. Leve o + da bateria ao + do preamp e o − ao anel ${jack.estereo ? 'do jack' : 'de um jack estéreo'}.`],
-    ['preamp-sem-terra', (q) => `O terra do preamp não chega à manga do jack: ${q}.`],
+    ['sem-energia', (q) => `Sem energia: ${q}. Leve o + da bateria ao + da peça e o − ao anel ${jack.estereo ? 'do jack' : 'de um jack estéreo'}.`],
+    ['sem-terra', (q) => `O terra não chega à manga do jack: ${q}.`],
     ['tensao-errada', (q) => `Tensão diferente da indicada: ${q}.`],
     ['bateria-sempre-ligada', (q) =>
       `Gasta a bateria mesmo sem o cabo: ${q}. ${jack.estereo ? 'Ligue o − da bateria só ao anel do jack.' : 'Use um jack estéreo, com o − da bateria no anel.'}`],
@@ -272,7 +285,7 @@ export function conferirPreamps(
     ['preamp-trocado', (q) => `Entrada e saída trocadas: ${q}. Troque os dois fios.`],
     ['preamp-sem-entrada', (q) => `Nenhum captador chega à entrada: ${q}.`],
     ['preamp-sem-saida', (q) => `A saída do preamp não chega à ponta do jack: ${q}.`],
-    ['captador-incompativel', (q) => `Só aceita captador ativo, e recebe um passivo: ${q}.`],
+    ['captador-incompativel', (q) => `Captador que o preamp não aceita: ${q}.`],
     ['controle-errado', (q) => `Fio do controle no lugar errado: ${q}. Confira o terminal de cada fio.`],
     ['controle-solto', (q) => `Falta ligar fio do controle: ${q}.`],
     ['controle-invertido', (q) => `Gira ao contrário: ${q}. Troque os fios dos terminais 1 e 3.`],
