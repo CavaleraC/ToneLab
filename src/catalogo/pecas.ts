@@ -4,6 +4,7 @@ import type { Captador, Dieletrico, Origem, Peca, Selo } from '../motor/tipos.ts
 import { criarProprio, useCadastro, type CaptadorProprio } from '../projeto/cadastro.ts'
 import { CORES_DE_FIO } from '../projeto/esquema.ts'
 import {
+  ehPiezo,
   FORMATOS,
   instrumentoDoFormato,
   marcasDoFormato,
@@ -12,7 +13,7 @@ import {
   type Formato,
   type Instrumento,
 } from '../projeto/formatos.ts'
-import { formatarCapacitancia, formatarResistencia, resistenciaTotal } from '../projeto/textos.ts'
+import { formatarCapacitancia, formatarResistencia, valorDoCaptador } from '../projeto/textos.ts'
 import bruto from './captadores.json'
 import brutoCores from './cores.json'
 
@@ -29,8 +30,10 @@ const captadores = z
       modelo: z.string(),
       marca: z.string(),
       formato: z.enum(TODOS_OS_FORMATOS),
-      /** Do captador inteiro, com as bobinas em série. */
-      resistencia: z.number().positive(),
+      /** Do captador inteiro, com as bobinas em série. Só o piezo não tem. */
+      resistencia: z.number().positive().optional(),
+      /** Farads. Só no piezo. */
+      capacitancia: z.number().positive().optional(),
       /** Duas bobinas já unidas por dentro. */
       condutores: z.literal(2).optional(),
       /** Henries. Ausente: a fonte não informa. */
@@ -39,7 +42,7 @@ const captadores = z
       hertz: z.number().positive().optional(),
       selo,
       fonte: z.string(),
-    }),
+    }).refine((c) => (ehPiezo(c.formato) ? c.capacitancia && !c.resistencia : c.resistencia && !c.capacitancia)),
   )
   .parse(bruto)
 
@@ -59,7 +62,7 @@ export function captadorDoCatalogo(modelo: string, id: string, nome: string): Ca
     modelo: c.modelo,
     ...(c.condutores && { condutores: c.condutores }),
     ...marcasDoFormato(c.formato),
-    bobinas: nomes.map((n, i) => ({ id: 'ab'[i]!, nome: n, resistencia: c.resistencia / nomes.length })),
+    bobinas: nomes.map((n, i) => ({ id: 'ab'[i]!, nome: n, ...(c.capacitancia ? { capacitancia: c.capacitancia } : { resistencia: c.resistencia! / nomes.length }) })),
     origem: { selo: c.selo, fonte: `${c.fonte}, ${c.modelo}${nomes.length > 1 ? '. Bobinas supostas iguais' : ''}` },
     ...(c.indutancia !== undefined && {
       indutancia: { valor: c.indutancia, origem: { selo: c.selo, fonte: `${c.fonte}, ${c.modelo}${c.hertz ? `, a ${c.hertz} Hz` : ''}` } },
@@ -81,7 +84,8 @@ export function copiarDoCatalogo(chave: string): Omit<CaptadorProprio, 'id'> | n
     nome: `${c.modelo} (cópia)`,
     marca: c.marca,
     formato: c.formato,
-    resistencias: [c.resistencia],
+    resistencias: c.resistencia ? [c.resistencia] : [],
+    ...(c.capacitancia && { capacitancia: c.capacitancia }),
     ...(c.condutores && { condutores: c.condutores }),
     ...(c.indutancia !== undefined && { indutancia: c.indutancia }),
     fonte: 'copia',
@@ -90,7 +94,8 @@ export function copiarDoCatalogo(chave: string): Omit<CaptadorProprio, 'id'> | n
   }
 }
 
-const NOMES_DE_CAPTADOR = ['Ponte', 'Meio', 'Braço', 'Captador']
+const nomesPara = (f: Formato) =>
+  ehPiezo(f) ? ['Piezo'] : instrumentoDoFormato(f) === 'violao' ? ['Captador de boca'] : ['Ponte', 'Meio', 'Braço', 'Captador']
 
 const PROPRIO = 'meu:'
 
@@ -98,8 +103,8 @@ export const itemProprio = (c: CaptadorProprio): ItemCatalogo => ({
   chave: `${PROPRIO}${c.id}`,
   familia: c.formato,
   rotulo: c.nome,
-  detalhe: formatarResistencia(resistenciaTotal(criarProprio(c, 'x', ''))),
-  nomes: NOMES_DE_CAPTADOR,
+  detalhe: valorDoCaptador(criarProprio(c, 'x', '')),
+  nomes: nomesPara(c.formato),
   criar: (id, nome) => criarProprio(c, id, nome),
 })
 
@@ -246,8 +251,8 @@ export const catalogo: ItemCatalogo[] = [
       chave: c.modelo,
       familia: c.formato,
       rotulo: c.modelo,
-      detalhe: `${formatarResistencia(c.resistencia)}, ${c.selo.toLowerCase()}`,
-      nomes: NOMES_DE_CAPTADOR,
+      detalhe: `${valorDoCaptador(captadorDoCatalogo(c.modelo, 'x', ''))}, ${c.selo.toLowerCase()}`,
+      nomes: nomesPara(c.formato),
       criar: (id, nome) => captadorDoCatalogo(c.modelo, id, nome),
     }),
   ),

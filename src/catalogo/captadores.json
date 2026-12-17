@@ -19,5 +19,10 @@
   { "modelo": "Seymour Duncan SMB-4D", "marca": "Seymour Duncan", "formato": "musicman", "resistencia": 5200, "selo": "Aproximado", "fonte": "Lojas, por resumo de busca: 2,6 kΩ por bobina" },
   { "modelo": "EMG 35HZ", "marca": "EMG", "formato": "soapbar", "resistencia": 8000, "indutancia": 2.65, "condutores": 2, "selo": "Aproximado", "fonte": "Lojas, por resumo de busca. Dois fios, em série por dentro: suposição" },
   { "modelo": "Sadowsky soapbar, ponte", "marca": "Sadowsky", "formato": "soapbar", "resistencia": 6900, "condutores": 2, "selo": "Aproximado", "fonte": "Sadowsky, por resumo de busca. Dois fios, em série por dentro: suposição" },
-  { "modelo": "Sadowsky soapbar, braço", "marca": "Sadowsky", "formato": "soapbar", "resistencia": 6100, "condutores": 2, "selo": "Aproximado", "fonte": "Sadowsky, por resumo de busca. Dois fios, em série por dentro: suposição" }
+  { "modelo": "Sadowsky soapbar, braço", "marca": "Sadowsky", "formato": "soapbar", "resistencia": 6100, "condutores": 2, "selo": "Aproximado", "fonte": "Sadowsky, por resumo de busca. Dois fios, em série por dentro: suposição" },
+  { "modelo": "Piezo de rastilho genérico", "marca": "Genérico", "formato": "rastilho", "capacitancia": 1e-8, "selo": "Aproximado", "fonte": "Nenhum fabricante publica. Em fóruns, de 8 a 25 nF" },
+  { "modelo": "Murata 7BB-27-4", "marca": "Murata", "formato": "contato", "capacitancia": 2e-8, "selo": "Fabricante", "fonte": "Ficha técnica da Murata, disco de 27 mm, ±30%" },
+  { "modelo": "3 discos Murata 7BB-27-4", "marca": "Murata", "formato": "contato3", "capacitancia": 6e-8, "selo": "Aproximado", "fonte": "Conta: 3 discos de 20 nF em paralelo" },
+  { "modelo": "Fender Cypress", "marca": "Fender", "formato": "boca", "resistencia": 2300, "selo": "Aproximado", "fonte": "Fender, por resumo de busca" },
+  { "modelo": "Fender Mesquite", "marca": "Fender", "formato": "boca-hum", "resistencia": 1800, "selo": "Aproximado", "fonte": "Fender, por resumo de busca. Dois fios, em série por dentro: suposição" }
 ]

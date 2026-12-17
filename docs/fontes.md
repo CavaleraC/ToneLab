@@ -156,6 +156,22 @@ Suposições: soapbars do catálogo com dois fios e bobinas em série por dentro
 
 Os desenhos são próprios, sem medida de fabricante. A divisão das cordas no Precision de 5 (3 graves e 2 agudas) é escolha do desenho.
 
+## Violão (fase 4.5b)
+
+| Captador | Valor | Fonte e selo |
+|---|---|---|
+| Piezo de rastilho genérico | 10 nF | Nenhum fabricante achado publica. Em fóruns: 8 a 25 nF. Aproximado |
+| Disco piezo de 27 mm, Murata 7BB-27-4 | 20 nF, ±30%, a 1 kHz | [Ficha técnica da Murata, em cópia na ChipDip](https://static.chipdip.ru/lib/305/DOC004305636.pdf), lida. Fabricante |
+| 3 discos iguais, em paralelo | 60 nF | Conta nossa: 3 × 20 nF. Aproximado |
+| Fender Cypress, boca simples | 2,3 kΩ | [Fender](https://www.fender.com/en-US/parts/pickups-preamps/cypress-single-coil-acoustic-soundhole-pickup/0992275000.html), por resumo de busca. Aproximado |
+| Fender Mesquite, boca humbucker | 1,8 kΩ | [Fender](https://www.fender.com/en-US/parts/pickups-preamps/mesquite-humbucking-acoustic-soundhole-pickup/0992276000.html), por resumo de busca. Aproximado |
+
+As páginas da Fender recusaram a leitura automática (erro 403, 17/12/2026). Suposição: Mesquite com dois fios e bobinas em série por dentro.
+
+No teste, o piezo é uma fonte em série com um capacitor: gera sinal, mas não conduz corrente contínua. Por isso o multímetro não lê nada. A perda de graves em entrada comum de 1 MΩ fica para a fase da curva.
+
+O volume de 250 kΩ do modelo com captador de boca segue o uso comum com singles.
+
 ## Lacunas
 
 | Item | Situação |

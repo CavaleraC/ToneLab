@@ -132,7 +132,7 @@ describe('cordas', () => {
     escolherInstrumento('guitarra')
     expect(novo(captador('s', [6000]))).toBe(6)
     escolherCordas(8)
-    expect(usePainel.getState().cordas).toEqual({ guitarra: 8, baixo: 5 })
+    expect(usePainel.getState().cordas).toEqual({ guitarra: 8, baixo: 5, violao: 6 })
     // Sem captador, a lista fica como está.
     acompanhar(projetoVazio())
     expect(usePainel.getState().instrumento).toBe('guitarra')

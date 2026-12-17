@@ -1,10 +1,11 @@
 import type { ReactNode } from 'react'
 import type { Captador, Chave, Peca, Seletor, Uniao } from '../motor/tipos.ts'
 import { seletorDe } from '../motor/testar.ts'
-import { comCordas, cordasDe } from '../projeto/formatos.ts'
-import { formatarCapacitancia, formatarResistencia, resistenciaTotal, UNIOES } from '../projeto/textos.ts'
+import { comCordas, cordasDe, instrumentoDoFormato } from '../projeto/formatos.ts'
+import { formatarCapacitancia, formatarResistencia, UNIOES, valorDoCaptador } from '../projeto/textos.ts'
 import { Alavanca } from './Alavanca.tsx'
 import { CaptadorDeBaixo, Emendas, entre, Luz, Polos } from './CaptadorDeBaixo.tsx'
+import { CaptadorDeViolao } from './CaptadorDeViolao.tsx'
 import { CAPACITOR, corDoCapacitor, TINTA } from './cores.ts'
 import { Giro } from './Giro.tsx'
 import { cordasDoPainel, usePainel } from './painel.ts'
@@ -65,7 +66,7 @@ export function Miniatura({ peca, altura }: { peca: Peca; altura: number }) {
 /** Valor ao lado do nome. Capacitor e resistor trazem o valor no próprio corpo. */
 function valorNoNome(p: Peca): string {
   if (p.tipo === 'potenciometro') return formatarResistencia(p.resistencia)
-  if (p.tipo === 'captador') return formatarResistencia(resistenciaTotal(p))
+  if (p.tipo === 'captador') return valorDoCaptador(p)
   return ''
 }
 
@@ -334,12 +335,13 @@ function CorpoCaptador({ peca, brilhos, uniao, porTras, m }: PropsDoCaptador) {
     return cor && cor in TINTA ? TINTA[cor as keyof typeof TINTA] : undefined
   }
   if (peca.formato && !p90) {
+    const CorpoProprio = instrumentoDoFormato(peca.formato) === 'violao' ? CaptadorDeViolao : CaptadorDeBaixo
     return (
       <>
         <Pinos m={m} cor={corDoPino} />
         {/* Precision e Music Man não são simétricos: por trás, o corpo espelha. */}
         <g transform={porTras ? `translate(${m.w} 0) scale(-1 1)` : undefined}>
-          <CaptadorDeBaixo peca={peca} brilhos={brilhos} uniao={uniao} cordas={cordas} />
+          <CorpoProprio peca={peca} brilhos={brilhos} uniao={uniao} cordas={cordas} />
         </g>
         <NomesDosPinos m={m} />
       </>

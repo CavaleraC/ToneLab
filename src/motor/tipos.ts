@@ -36,12 +36,23 @@ export interface Valor {
 export type Terminal = string
 
 /** No humbucker, a primeira bobina é a norte e a segunda, a sul. */
-export interface Bobina {
+export interface BobinaMagnetica {
   id: string
   nome: string
   /** Resistência em corrente contínua. */
   resistencia: number
+  capacitancia?: undefined
 }
+
+/** Cristal: gera sinal como uma bobina, mas em série com um capacitor. Não conduz corrente contínua. */
+export interface ElementoPiezo {
+  id: string
+  nome: string
+  capacitancia: number
+  resistencia?: undefined
+}
+
+export type Bobina = BobinaMagnetica | ElementoPiezo
 
 /**
  * Os terminais `mais` e `menos` seguem o SINAL, já contando enrolamento e ímã:
@@ -52,13 +63,13 @@ export interface Captador {
   id: string
   nome: string
   bobinas: Bobina[]
-  /** Origem da resistência. */
+  /** Origem da resistência ou, no piezo, da capacitância. */
   origem: Origem
   marca?: string
   /** Nome do produto, no catálogo ou no cadastro. Não muda com o nome dado à peça. */
   modelo?: string
   /** Só muda o desenho. Ausente: deduzido das bobinas. */
-  formato?: 'p90' | 'precision' | 'jazz' | 'musicman' | 'soapbar'
+  formato?: 'p90' | 'precision' | 'jazz' | 'musicman' | 'soapbar' | 'rastilho' | 'contato' | 'contato3' | 'boca' | 'boca-hum'
   /** Número de cordas, só para o desenho. Ausente: o comum do instrumento. */
   cordas?: number
   /** 2: bobinas unidas por dentro, sem acesso à emenda. Não faz split. */
@@ -71,7 +82,7 @@ export interface Captador {
   polaridadeInvertida?: boolean
   /** Henries, com todas as bobinas em série. */
   indutancia?: Valor
-  /** Farads, com todas as bobinas em série. */
+  /** Farads, com todas as bobinas em série. No piezo fica vazia: o valor está no elemento. */
   capacitancia?: Valor
   /** Cor do fio de cada terminal, sem o id do captador: `a.mais`. */
   cores?: Record<string, string>
@@ -210,6 +221,8 @@ export type CodigoDiagnostico =
   | 'potenciometro-invertido'
   /** O multímetro não lê nada. É aviso, e não erro, se um capacitor em série deixa o sinal passar. */
   | 'circuito-aberto'
+  /** O multímetro não lê nada porque só há piezo. É o normal, não um defeito. */
+  | 'piezo-sem-leitura'
   /** Ponta e manga unidas pela fiação. */
   | 'curto-no-jack'
   /** Há leitura no jack, mas nenhuma bobina chega a ele. */

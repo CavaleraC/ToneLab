@@ -15,11 +15,21 @@ export const formatarCapacitancia = (f: number) => (f < 1e-9 ? `${curto(f * 1e12
 export const formatarResistencia = (ohms: number) =>
   ohms < 1000 ? `${curto(ohms)} Ω` : ohms < 1e6 ? `${curto(ohms / 1000)} kΩ` : `${curto(ohms / 1e6)} MΩ`
 
-/** O que o multímetro lê no captador inteiro, com as bobinas em série ou já em paralelo por dentro. */
-export const resistenciaTotal = (c: Pick<Captador, 'bobinas' | 'internas'>): number =>
-  c.internas === 'paralelo'
-    ? 1 / c.bobinas.reduce((s, b) => s + 1 / b.resistencia, 0)
-    : c.bobinas.reduce((s, b) => s + b.resistencia, 0)
+/** O que o multímetro lê no captador inteiro, com as bobinas em série ou já em paralelo por dentro. `null` no piezo. */
+export function resistenciaTotal(c: Pick<Captador, 'bobinas' | 'internas'>): number | null {
+  const rs = c.bobinas.flatMap((b) => (b.resistencia === undefined ? [] : [b.resistencia]))
+  if (rs.length < c.bobinas.length) return null
+  return c.internas === 'paralelo' ? 1 / rs.reduce((s, r) => s + 1 / r, 0) : rs.reduce((s, r) => s + r, 0)
+}
+
+/** A capacitância do piezo, em farads. `null` nos captadores magnéticos. */
+export const capacitanciaDoPiezo = (c: Pick<Captador, 'bobinas'>): number | null => c.bobinas[0]?.capacitancia ?? null
+
+/** O valor que identifica o captador: resistência ou, no piezo, capacitância. */
+export function valorDoCaptador(c: Pick<Captador, 'bobinas' | 'internas'>): string {
+  const piezo = capacitanciaDoPiezo(c)
+  return piezo !== null ? formatarCapacitancia(piezo) : formatarResistencia(resistenciaTotal(c) ?? 0)
+}
 
 /** Bobinas ativas por captador, na ordem das peças. */
 export function contarAtivas(bobinas: BobinaTestada[]): Map<string, number> {
@@ -42,7 +52,9 @@ export function descreverAtivas(pecas: Peca[], bobinas: BobinaTestada[], unioes:
     const uniao = uniaoDe(c, unioes)
     return `${c?.nome ?? id}${n < total ? ' (uma bobina)' : uniao ? ` (${UNIOES[uniao]})` : ''}`
   })
-  return partes.join(' + ') || 'Nenhuma bobina'
+  if (partes.length > 0) return partes.join(' + ')
+  const captadores = pecas.filter((p) => p.tipo === 'captador')
+  return captadores.length > 0 && captadores.every((c) => capacitanciaDoPiezo(c) !== null) ? 'Nenhum sinal' : 'Nenhuma bobina'
 }
 
 export function nomeDoTerminal(pecas: Peca[], terminal: string): string {

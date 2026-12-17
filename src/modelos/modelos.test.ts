@@ -20,6 +20,9 @@ const ESPERADO: Record<string, string[]> = {
   PJ: ['Ponte + Braço', 'Ponte', 'Braço'],
   'Dois soapbars': ['Ponte + Braço', 'Ponte', 'Braço'],
   'Music Man passivo': ['Captador', 'Captador'],
+  'Piezo de rastilho': ['Piezo'],
+  'Piezo de 3 discos': ['Piezo'],
+  'Captador de boca com volume': ['Captador de boca'],
   HSS: ['Ponte', 'Ponte (uma bobina) + Meio', 'Meio', 'Meio + Braço', 'Braço'],
 }
 
@@ -28,7 +31,8 @@ describe.each(MODELOS.map((m) => [m.nome, m.criar()] as const))('modelo %s', (no
     expect(soa(p)).toEqual(ESPERADO[nome])
     for (const l of testarPosicoes(p)) {
       expect(l.faltas).toEqual([])
-      expect(l.resultado.diagnosticos).toEqual([])
+      // Piezo direto no jack: o multímetro não lê nada, e o programa avisa que é normal.
+      expect(l.resultado.diagnosticos.map((d) => d.codigo)).toEqual(nome.startsWith('Piezo') ? ['piezo-sem-leitura'] : [])
     }
   })
 

@@ -5,14 +5,14 @@ import type { Peca } from '../motor/tipos.ts'
 
 interface Painel {
   instrumento: Instrumento
-  /** Uma escolha para cada instrumento: a da guitarra não mexe na do baixo. */
+  /** Uma escolha para cada instrumento: a da guitarra não mexe na do baixo nem na do violão. */
   cordas: Record<Instrumento, number>
 }
 
 /** Escolhas da lista de peças. Só valem para a próxima peça, nunca para as da bancada. */
 export const usePainel = create<Painel>(() => ({
   instrumento: 'guitarra',
-  cordas: { guitarra: INSTRUMENTOS.guitarra.padrao, baixo: INSTRUMENTOS.baixo.padrao },
+  cordas: { guitarra: INSTRUMENTOS.guitarra.padrao, baixo: INSTRUMENTOS.baixo.padrao, violao: INSTRUMENTOS.violao.padrao },
 }))
 
 export const escolherInstrumento = (instrumento: Instrumento) => usePainel.setState({ instrumento })

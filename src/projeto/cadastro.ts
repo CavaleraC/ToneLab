@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { create } from 'zustand'
 import type { Captador, Origem } from '../motor/tipos.ts'
 import { CORES_DE_FIO, ErroDeArquivo } from './esquema.ts'
-import { marcasDoFormato, nomesDasBobinas, temDuasBobinas, TODOS_OS_FORMATOS } from './formatos.ts'
+import { ehPiezo, marcasDoFormato, nomesDasBobinas, temDuasBobinas, TODOS_OS_FORMATOS } from './formatos.ts'
 
 /** Captadores cadastrados pela pessoa. Ficam no navegador; o projeto leva uma cópia. */
 
@@ -26,19 +26,22 @@ const captadorProprio = z
     condutores: z.literal(2).optional(),
     /** Só com dois fios. Ausente: em série. */
     internas: z.literal('paralelo').optional(),
-    /** Ohms. Um valor = total. Dois = cada bobina, só para quem tem duas. */
-    resistencias: z.array(positivo).min(1).max(2),
+    /** Ohms. Um valor = total. Dois = cada bobina, só para quem tem duas. Vazio no piezo. */
+    resistencias: z.array(positivo).max(2),
     fonte: z.enum(['multimetro', 'embalagem', 'site', 'copia']),
     /** Origem dos valores quando `fonte` é `copia`. */
     copiadoDe: z.string().optional(),
     polaridadeInvertida: z.boolean().optional(),
-    /** Henries e farads, do captador inteiro. Ausente = não informado. */
+    /** Henries e farads, do captador inteiro. Ausente = não informado. O piezo exige a capacitância. */
     indutancia: positivo.optional(),
     capacitancia: positivo.optional(),
     cores: z.record(z.string(), z.enum(CORES_DE_FIO)).optional(),
     observacao: z.string().optional(),
   })
-  .refine((c) => temDuasBobinas(c.formato) || (c.resistencias.length === 1 && !c.condutores), {
+  .refine((c) => (ehPiezo(c.formato) ? c.resistencias.length === 0 && c.capacitancia !== undefined : c.resistencias.length > 0), {
+    message: 'O piezo pede a capacitância; os outros captadores, a resistência.',
+  })
+  .refine((c) => temDuasBobinas(c.formato) || ehPiezo(c.formato) || (c.resistencias.length === 1 && !c.condutores), {
     message: 'Este formato tem só uma bobina.',
   })
   .refine((c) => !c.internas || c.condutores === 2, { message: 'Bobinas em paralelo por dentro pedem dois fios.' })
@@ -52,35 +55,45 @@ const arquivo = z.object({
 
 /** Peça completa e independente do cadastro. */
 export function criarProprio(c: CaptadorProprio, id: string, nome: string): Captador {
-  const [primeira, segunda] = c.resistencias as [number, number?]
   const daPessoa: Origem = {
     selo: 'Seu',
     fonte: c.fonte === 'copia' && c.copiadoDe ? `${FONTES.copia}: ${c.copiadoDe}` : FONTES[c.fonte],
   }
+  const comuns = {
+    tipo: 'captador' as const,
+    id,
+    nome,
+    modelo: c.nome,
+    ...(c.marca && { marca: c.marca }),
+    ...marcasDoFormato(c.formato),
+    ...(c.polaridadeInvertida && { polaridadeInvertida: true }),
+    ...(c.cores && Object.keys(c.cores).length > 0 && { cores: c.cores }),
+    ...(c.observacao && { observacao: c.observacao }),
+  }
   const nomes = nomesDasBobinas(c.formato)
+  if (ehPiezo(c.formato)) {
+    return {
+      ...comuns,
+      bobinas: [{ id: 'a', nome: nomes[0]!, capacitancia: c.capacitancia! }],
+      origem: { ...daPessoa, fonte: `${c.nome}. ${daPessoa.fonte}` },
+    }
+  }
+  const [primeira, segunda] = c.resistencias as [number, number?]
   const supostas = nomes.length > 1 && segunda === undefined
   // Em paralelo, o total medido é metade de cada bobina. Em série, o dobro.
   const cada = c.internas === 'paralelo' ? primeira * 2 : primeira / 2
   return {
-    tipo: 'captador',
-    id,
-    nome,
+    ...comuns,
     bobinas: nomes.map((n, i) => ({
       id: 'ab'[i]!,
       nome: n,
       resistencia: supostas ? cada : i === 0 ? primeira : segunda!,
     })),
     origem: { ...daPessoa, fonte: `${c.nome}. ${daPessoa.fonte}${supostas ? '. Bobinas supostas iguais' : ''}` },
-    modelo: c.nome,
-    ...(c.marca && { marca: c.marca }),
     ...(c.condutores && { condutores: c.condutores }),
     ...(c.internas && { internas: c.internas }),
-    ...marcasDoFormato(c.formato),
-    ...(c.polaridadeInvertida && { polaridadeInvertida: true }),
     ...(c.indutancia !== undefined && { indutancia: { valor: c.indutancia, origem: daPessoa } }),
     ...(c.capacitancia !== undefined && { capacitancia: { valor: c.capacitancia, origem: daPessoa } }),
-    ...(c.cores && Object.keys(c.cores).length > 0 && { cores: c.cores }),
-    ...(c.observacao && { observacao: c.observacao }),
   }
 }
 

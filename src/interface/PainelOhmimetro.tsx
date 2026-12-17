@@ -3,7 +3,7 @@ import { medirEntre, terminaisDe } from '../motor/testar.ts'
 import { pecaDoTerminal } from '../projeto/editar.ts'
 import { circuitoDe, estadoValido } from '../projeto/esquema.ts'
 import { useLoja } from '../projeto/loja.ts'
-import { formatarOhms, nomeDoTerminal } from '../projeto/textos.ts'
+import { capacitanciaDoPiezo, formatarOhms, nomeDoTerminal } from '../projeto/textos.ts'
 import { TINTA } from './cores.ts'
 import { useOhmimetro, type Ponta } from './ohmimetro.ts'
 
@@ -35,6 +35,10 @@ export function PainelOhmimetro() {
     return { montada, solta: medirEntre(circuitoDe(so), estadoValido({ pecas: so.pecas, estado }), a, b) }
   }, [a, b, pecas, fios, estado])
 
+  // `solta` só existe com as duas pontas na mesma peça.
+  const peca = a && leitura?.solta === null ? pecas.find((p) => p.id === pecaDoTerminal(a)) : undefined
+  const piezoAberto = peca?.tipo === 'captador' && capacitanciaDoPiezo(peca) !== null
+
   return (
     <section
       ref={secao}
@@ -61,6 +65,7 @@ export function PainelOhmimetro() {
           Com os outros fios soltos: <strong>{formatarOhms(leitura.solta)}</strong>
         </p>
       )}
+      {piezoAberto && <p className="pb-1">Piezo: o multímetro não lê nada, e isso é normal.</p>}
       <div role="radiogroup" aria-label="Ponta que o clique move" className="mt-1 space-y-1">
         {(['vermelha', 'preta'] as const).map((ponta) => {
           const t = ponta === 'vermelha' ? a : b
@@ -101,7 +106,7 @@ export function PainelOhmimetro() {
         Escolha uma ponta aqui ou na bancada. O clique em um pino move só ela.
       </p>
       <p className="pt-1 text-xs opacity-80">
-        Mede com a guitarra montada, do jeito que a chave e os botões estão. Capacitor aparece como aberto.
+        Mede com a guitarra montada, do jeito que a chave e os botões estão. Capacitor e piezo aparecem como abertos.
       </p>
     </section>
   )

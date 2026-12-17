@@ -4,9 +4,11 @@ import { CORES_POR_MARCA } from '../catalogo/pecas.ts'
 import { FONTES, type CaptadorProprio, type Fonte } from '../projeto/cadastro.ts'
 import { CORES_DE_FIO, type CorDeFio } from '../projeto/esquema.ts'
 import {
+  ehPiezo,
   FORMATOS,
   instrumentoDoFormato,
   INSTRUMENTOS,
+  jaVemUnido,
   nomesDasBobinas,
   temDuasBobinas,
   TODOS_OS_FORMATOS,
@@ -31,7 +33,7 @@ export function DialogoCaptador({ inicial, titulo, aoGuardar, aoFechar }: Props)
           <div>
             <Dialog.Title className="text-lg font-semibold">{titulo}</Dialog.Title>
             <Dialog.Description className="opacity-80">
-              Só nome, formato e resistência são obrigatórios. Deixe em branco o que não souber.
+              Só nome, formato e resistência são obrigatórios. No piezo, a capacitância fica no lugar da resistência. Deixe em branco o que não souber.
             </Dialog.Description>
           </div>
           {inicial && <Formulario key={inicial.id} inicial={inicial} aoGuardar={aoGuardar} />}
@@ -62,17 +64,21 @@ function Formulario({ inicial, aoGuardar }: { inicial: CaptadorProprio; aoGuarda
   const [r2, setR2] = useState(escrever(inicial.resistencias[1], 1e-3))
   const [fonte, setFonte] = useState<Fonte>(inicial.fonte)
   const [l, setL] = useState(escrever(inicial.indutancia, 1))
-  const [c, setC] = useState(escrever(inicial.capacitancia, 1e12))
+  // O piezo se mede em nF; a capacitância própria de uma bobina, em pF.
+  const jaEraPiezo = ehPiezo(inicial.formato)
+  const [c, setC] = useState(jaEraPiezo ? '' : escrever(inicial.capacitancia, 1e12))
+  const [cp, setCp] = useState(jaEraPiezo ? escrever(inicial.capacitancia, 1e9) : '')
   const [invertida, setInvertida] = useState(inicial.polaridadeInvertida ?? false)
   const [cores, setCores] = useState<Record<string, CorDeFio>>(inicial.cores ?? {})
   const [observacao, setObservacao] = useState(inicial.observacao ?? '')
   const [tentou, setTentou] = useState(false)
 
-  const precision = formato === 'precision'
+  const piezo = ehPiezo(formato)
+  const unido = jaVemUnido(formato)
   const bobinas = temDuasBobinas(formato)
-  // As metades do Precision saem juntas, em dois fios: só o total se mede.
-  const escolheFios = bobinas && !precision
-  const doisFios = precision || (escolheFios && marcouDoisFios)
+  // Quem já vem unido sai em dois fios: só o total se mede.
+  const escolheFios = bobinas && !unido
+  const doisFios = unido || (escolheFios && marcouDoisFios)
   const emParalelo = escolheFios && doisFios && paralelo
   const duas = escolheFios && porBobina
   const [primeira, segunda] = nomesDasBobinas(formato)
@@ -82,13 +88,14 @@ function Formulario({ inicial, aoGuardar }: { inicial: CaptadorProprio; aoGuarda
       ? [['a.mais', '+'], ['b.menos', '−']]
       : [['a.mais', 'North Coil +'], ['a.menos', 'North Coil −'], ['b.mais', 'South Coil +'], ['b.menos', 'South Coil −']]
 
-  const valores = { r1: ler(r1, 1e-3), r2: ler(r2, 1e-3), l: ler(l, 1), c: ler(c, 1e12) }
+  const valores = { r1: ler(r1, 1e-3), r2: ler(r2, 1e-3), l: ler(l, 1), c: ler(c, 1e12), cp: ler(cp, 1e9) }
   const erros = {
     nome: nome.trim() === '' ? 'Dê um nome ao captador.' : '',
-    r1: valores.r1 == null ? 'Digite a resistência em kΩ. Exemplo: 8,2.' : '',
+    cp: piezo && valores.cp == null ? 'Digite a capacitância em nF. Exemplo: 10.' : '',
+    r1: !piezo && valores.r1 == null ? 'Digite a resistência em kΩ. Exemplo: 8,2.' : '',
     r2: duas && valores.r2 == null ? 'Digite a resistência em kΩ. Exemplo: 4,1.' : '',
-    l: valores.l === null ? 'Digite um número em henries ou deixe em branco.' : '',
-    c: valores.c === null ? 'Digite um número em picofarads ou deixe em branco.' : '',
+    l: !piezo && valores.l === null ? 'Digite um número em henries ou deixe em branco.' : '',
+    c: !piezo && valores.c === null ? 'Digite um número em picofarads ou deixe em branco.' : '',
   }
   const erro = (campo: keyof typeof erros) => (tentou ? erros[campo] : '')
 
@@ -105,15 +112,15 @@ function Formulario({ inicial, aoGuardar }: { inicial: CaptadorProprio; aoGuarda
       id: inicial.id,
       nome: nome.trim(),
       formato,
-      resistencias: duas ? [valores.r1!, valores.r2!] : [valores.r1!],
+      resistencias: piezo ? [] : duas ? [valores.r1!, valores.r2!] : [valores.r1!],
       fonte,
       ...(fonte === 'copia' && inicial.copiadoDe && { copiadoDe: inicial.copiadoDe }),
       ...(marca.trim() && { marca: marca.trim() }),
       ...(escolheFios && doisFios && { condutores: 2 as const }),
       ...(emParalelo && { internas: 'paralelo' as const }),
       ...(invertida && { polaridadeInvertida: true }),
-      ...(valores.l != null && { indutancia: valores.l }),
-      ...(valores.c != null && { capacitancia: valores.c }),
+      ...(!piezo && valores.l != null && { indutancia: valores.l }),
+      ...(piezo ? { capacitancia: valores.cp! } : valores.c != null && { capacitancia: valores.c }),
       ...(Object.keys(usadas).length > 0 && { cores: usadas }),
       ...(observacao.trim() && { observacao: observacao.trim() }),
     })
@@ -134,16 +141,21 @@ function Formulario({ inicial, aoGuardar }: { inicial: CaptadorProprio; aoGuarda
         <legend className="pb-1 font-semibold">Formato</legend>
         {(Object.keys(INSTRUMENTOS) as Instrumento[]).map((i) => (
           <div key={i} className="flex gap-4 py-0.5">
-            <span className="w-16 opacity-80">{INSTRUMENTOS[i].nome}</span>
-            {TODOS_OS_FORMATOS.filter((f) => instrumentoDoFormato(f) === i).map((f) => (
-              <label key={f} className="flex items-center gap-1.5">
-                <input type="radio" name="formato" className="accent-baquelite" checked={formato === f} onChange={() => setFormato(f)} />
-                {FORMATOS[f]}
-              </label>
-            ))}
+            <span className="w-16 shrink-0 opacity-80">{INSTRUMENTOS[i].nome}</span>
+            <div className="flex flex-wrap gap-x-4 gap-y-1">
+              {TODOS_OS_FORMATOS.filter((f) => instrumentoDoFormato(f) === i).map((f) => (
+                <label key={f} className="flex items-center gap-1.5">
+                  <input type="radio" name="formato" className="accent-baquelite" checked={formato === f} onChange={() => setFormato(f)} />
+                  {FORMATOS[f]}
+                </label>
+              ))}
+            </div>
           </div>
         ))}
-        {precision && <p className="mt-2">As duas metades já vêm em série, com dois fios e sem shield.</p>}
+        {unido && (
+          <p className="mt-2">As duas {formato === 'precision' ? 'metades' : 'bobinas'} já vêm em série, com dois fios e sem shield.</p>
+        )}
+        {piezo && <p className="mt-2">O multímetro não lê resistência no piezo, e isso é normal.</p>}
         {escolheFios && (
           <label className="mt-2 flex items-start gap-2">
             <input type="checkbox" className="mt-0.5 accent-baquelite" checked={doisFios} onChange={(e) => setDoisFios(e.target.checked)} />
@@ -162,7 +174,7 @@ function Formulario({ inicial, aoGuardar }: { inicial: CaptadorProprio; aoGuarda
       </fieldset>
 
       <fieldset>
-        <legend className="pb-1 font-semibold">Resistência</legend>
+        <legend className="pb-1 font-semibold">{piezo ? 'Capacitância' : 'Resistência'}</legend>
         {escolheFios && (
           <label className="mb-2 flex items-center gap-2">
             <input type="checkbox" className="accent-baquelite" checked={porBobina} onChange={(e) => setPorBobina(e.target.checked)} />
@@ -170,13 +182,19 @@ function Formulario({ inicial, aoGuardar }: { inicial: CaptadorProprio; aoGuarda
           </label>
         )}
         <div className="grid grid-cols-2 items-start gap-3">
-          <Campo
-            rotulo={duas ? `${primeira} (kΩ)` : bobinas ? `Total, em ${emParalelo ? 'paralelo' : 'série'} (kΩ)` : 'Total (kΩ)'}
-            erro={erro('r1')}
-            nota={bobinas && !duas ? `Cada bobina fica com ${emParalelo ? 'o dobro' : 'a metade'}.` : undefined}
-          >
-            {(p) => <input {...p} name="r1" inputMode="decimal" value={r1} onChange={(e) => setR1(e.target.value)} />}
-          </Campo>
+          {piezo ? (
+            <Campo rotulo="Total (nF)" erro={erro('cp')} nota={formato === 'contato3' ? 'Dos três discos juntos.' : undefined}>
+              {(p) => <input {...p} name="cp" inputMode="decimal" value={cp} onChange={(e) => setCp(e.target.value)} />}
+            </Campo>
+          ) : (
+            <Campo
+              rotulo={duas ? `${primeira} (kΩ)` : bobinas ? `Total, em ${emParalelo ? 'paralelo' : 'série'} (kΩ)` : 'Total (kΩ)'}
+              erro={erro('r1')}
+              nota={bobinas && !duas ? `Cada bobina fica com ${emParalelo ? 'o dobro' : 'a metade'}.` : undefined}
+            >
+              {(p) => <input {...p} name="r1" inputMode="decimal" value={r1} onChange={(e) => setR1(e.target.value)} />}
+            </Campo>
+          )}
           {duas && (
             <Campo rotulo={`${segunda} (kΩ)`} erro={erro('r2')}>
               {(p) => <input {...p} name="r2" inputMode="decimal" value={r2} onChange={(e) => setR2(e.target.value)} />}
@@ -198,7 +216,7 @@ function Formulario({ inicial, aoGuardar }: { inicial: CaptadorProprio; aoGuarda
         </div>
       </fieldset>
 
-      <fieldset>
+      <fieldset hidden={piezo}>
         <legend className="pb-1 font-semibold">Para a curva de timbre (opcional)</legend>
         <div className="grid grid-cols-2 items-start gap-3">
           <Campo rotulo="Indutância (H)" erro={erro('l')}>

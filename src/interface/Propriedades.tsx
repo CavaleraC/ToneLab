@@ -8,7 +8,7 @@ import { pushPull } from '../modelos/chaves.ts'
 import { CORES_DE_CAPACITOR, CORES_DE_FIO } from '../projeto/esquema.ts'
 import { useLoja } from '../projeto/loja.ts'
 import { comCordas, cordasDe, cordasPossiveis } from '../projeto/formatos.ts'
-import { lerNumero, nomeDoTerminal, resistenciaTotal, uniaoDe, UNIOES } from '../projeto/textos.ts'
+import { capacitanciaDoPiezo, lerNumero, nomeDoTerminal, resistenciaTotal, uniaoDe, UNIOES } from '../projeto/textos.ts'
 import type { Selecao } from './Bancada.tsx'
 import { CAPACITOR, corDoCapacitor, TINTA } from './cores.ts'
 import { identificar } from './identificar.ts'
@@ -80,6 +80,8 @@ function PropriedadesDaPeca({ peca }: { peca: Peca }) {
   const trocar = (nova: Peca, grupo?: string) => editar((p) => trocarPeca(p, nova), grupo)
 
   const { tipo, variacao } = identificar(peca)
+  const piezo = peca.tipo === 'captador' ? capacitanciaDoPiezo(peca) : null
+  const resistencia = peca.tipo === 'captador' ? resistenciaTotal(peca) : null
 
   return (
     <>
@@ -98,15 +100,29 @@ function PropriedadesDaPeca({ peca }: { peca: Peca }) {
         )}
       </Campo>
 
-      {peca.tipo === 'captador' && (
+      {peca.tipo === 'captador' && piezo !== null && (
+        <div>
+          <CampoNumero
+            rotulo="Capacitância (nF)"
+            valor={piezo * 1e9}
+            aoMudar={(n) =>
+              trocar({ ...peca, bobinas: peca.bobinas.map(({ id, nome }) => ({ id, nome, capacitancia: n / 1e9 })), origem: seu })
+            }
+            origem={peca.origem}
+          />
+          <p className="pt-2">O multímetro não lê nada no piezo, e isso é normal.</p>
+        </div>
+      )}
+      {peca.tipo === 'captador' && resistencia !== null && (
         <CampoNumero
           rotulo={peca.bobinas.length > 1 ? `Resistência total, bobinas em ${peca.internas ?? 'série'} (kΩ)` : 'Resistência (kΩ)'}
-          valor={resistenciaTotal(peca) / 1000}
+          valor={resistencia / 1000}
           aoMudar={(n) =>
             trocar({
               ...peca,
-              bobinas: peca.bobinas.map((b) => ({
-                ...b,
+              bobinas: peca.bobinas.map(({ id, nome }) => ({
+                id,
+                nome,
                 resistencia: peca.internas ? n * 1000 * peca.bobinas.length : (n * 1000) / peca.bobinas.length,
               })),
               origem: peca.bobinas.length > 1 ? { ...seu, fonte: `${seu.fonte}. Bobinas supostas iguais` } : seu,
@@ -338,11 +354,15 @@ function DadosDoCaptador({ peca }: { peca: Captador }) {
   const editar = useLoja((s) => s.editar)
   const numero = (v: Valor | undefined, fator: number, unidade: string) =>
     v ? `${(v.valor * fator).toLocaleString('pt-BR', { maximumFractionDigits: 2 })} ${unidade}` : 'não informado'
+  const magnetico: [string, string, string?][] = [
+    ['Indutância', numero(peca.indutancia, 1, 'H'), peca.indutancia && `${peca.indutancia.origem.selo}: ${peca.indutancia.origem.fonte}`],
+    ['Capacitância', numero(peca.capacitancia, 1e12, 'pF'), peca.capacitancia && `${peca.capacitancia.origem.selo}: ${peca.capacitancia.origem.fonte}`],
+  ]
   const linhas: [string, string, string?][] = [
     ...(uniao ? [['Bobinas agora', `em ${UNIOES[uniao]}`] as [string, string]] : []),
     ['Marca', peca.marca ?? 'não informado'],
-    ['Indutância', numero(peca.indutancia, 1, 'H'), peca.indutancia && `${peca.indutancia.origem.selo}: ${peca.indutancia.origem.fonte}`],
-    ['Capacitância', numero(peca.capacitancia, 1e12, 'pF'), peca.capacitancia && `${peca.capacitancia.origem.selo}: ${peca.capacitancia.origem.fonte}`],
+    // No piezo, a capacitância já está no campo de cima, e não há indutância.
+    ...(capacitanciaDoPiezo(peca) !== null ? [] : magnetico),
   ]
   return (
     <>

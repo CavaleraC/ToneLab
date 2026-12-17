@@ -1,5 +1,5 @@
 /**
- * Motor de teste de uma ligação de guitarra passiva.
+ * Motor de teste de uma ligação de instrumento passivo.
  *
  * 1. Valida o circuito (lança ErroDeCircuito).
  * 2. Junta terminais em nós (fios, contatos da chave, resistência exatamente zero).
@@ -97,7 +97,9 @@ export function validarPecasEFios(circuito: Circuito): void {
       for (const b of peca.bobinas) {
         if (bobinas.has(b.id)) falha(`O captador "${peca.nome}" tem duas bobinas com o id "${b.id}".`)
         bobinas.add(b.id)
-        if (!positivo(b.resistencia)) {
+        if (b.capacitancia !== undefined) {
+          if (!positivo(b.capacitancia)) falha(`A capacitância do piezo "${peca.nome}" deve ser um número maior que zero.`)
+        } else if (!positivo(b.resistencia)) {
           falha(`A resistência da bobina "${b.nome}" do captador "${peca.nome}" deve ser um número maior que zero.`)
         }
       }
@@ -250,7 +252,9 @@ interface Bancada {
     bobina: string
     mais: number
     menos: number
-    resistencia: number
+    /** Exatamente um dos dois: bobina ou piezo. */
+    resistencia: number | undefined
+    capacitancia: number | undefined
   }[]
 }
 
@@ -278,7 +282,7 @@ function montar(
     else pendentes.push({ a, b, resistencia })
   }
 
-  const bobinasPendentes: { captador: string; bobina: string; mais: string; menos: string; resistencia: number }[] = []
+  const bobinasPendentes: { captador: string; bobina: string; mais: string; menos: string; resistencia: number | undefined; capacitancia: number | undefined }[] = []
   const capacitoresPendentes: { a: string; b: string; capacitancia: number }[] = []
 
   for (const peca of circuito.pecas) {
@@ -313,7 +317,11 @@ function montar(
           mais: `${peca.id}.${b.id}.${mais}`,
           menos: `${peca.id}.${b.id}.${menos}`,
           resistencia: b.resistencia,
+          capacitancia: b.capacitancia,
         })
+        if (b.capacitancia !== undefined) {
+          capacitoresPendentes.push({ a: `${peca.id}.${b.id}.mais`, b: `${peca.id}.${b.id}.menos`, capacitancia: b.capacitancia })
+        }
       }
     }
   }
@@ -324,7 +332,9 @@ function montar(
     no,
     resistivos: [
       ...pendentes.map((p) => ({ a: no(p.a), b: no(p.b), y: condutancia(p.resistencia) })),
-      ...bobinasPendentes.map((p) => ({ a: no(p.mais), b: no(p.menos), y: condutancia(p.resistencia) })),
+      ...bobinasPendentes.flatMap((p) =>
+        p.resistencia === undefined ? [] : [{ a: no(p.mais), b: no(p.menos), y: condutancia(p.resistencia) }],
+      ),
     ],
     capacitores: capacitoresPendentes.map((c) => ({ a: no(c.a), b: no(c.b), capacitancia: c.capacitancia })),
     bobinas: bobinasPendentes.map((p) => ({
@@ -333,6 +343,7 @@ function montar(
       mais: no(p.mais),
       menos: no(p.menos),
       resistencia: p.resistencia,
+      capacitancia: p.capacitancia,
     })),
   }
 }
@@ -444,10 +455,12 @@ function medirSinais(banca: Bancada, lig: Ligacoes, frequencia: number): { curto
 
   return banca.bobinas.map((bobina) => {
     if (bobina.mais === bobina.menos) return { curto: true, resposta: ZERO }
-    const corrente = { re: 1 / bobina.resistencia, im: 0 }
+    // 1 V em série com a bobina ou com o piezo, trocado pela fonte de corrente equivalente.
+    const corrente: Complexo =
+      bobina.resistencia !== undefined ? { re: 1 / bobina.resistencia, im: 0 } : { re: 0, im: omega * bobina.capacitancia! }
     const tensao = analisar(elementos, manga, [
       { no: bobina.mais, corrente },
-      { no: bobina.menos, corrente: { re: -corrente.re, im: 0 } },
+      { no: bobina.menos, corrente: sub(ZERO, corrente) },
     ])
     return { curto: false, resposta: tensao(ponta) ?? ZERO }
   })
@@ -496,7 +509,7 @@ export function testar(circuito: Circuito, estado?: Estado): ResultadoTeste {
 
   const nomes = circuito.pecas.flatMap((p) =>
     p.tipo === 'captador'
-      ? p.bobinas.map((b) => ({ id: `${p.id}.${b.id}`, captador: p.id, nome: p.bobinas.length > 1 ? `${p.nome} (${b.nome})` : p.nome }))
+      ? p.bobinas.map((b) => ({ id: `${p.id}.${b.id}`, piezo: b.capacitancia !== undefined, captador: p.id, nome: p.bobinas.length > 1 ? `${p.nome} (${b.nome})` : p.nome }))
       : [],
   )
   const diagnosticos: Diagnostico[] = []
@@ -546,8 +559,10 @@ export function testar(circuito: Circuito, estado?: Estado): ResultadoTeste {
     } else if (base.leitura === 0) {
       avisar('curto-no-jack', 'erro', 'Curto: a ponta do jack está ligada à manga pela fiação.', [jack.id])
     } else {
-      avisar('sem-captador', 'erro', 'Nenhuma bobina chega ao jack.', [...new Set(nomes.map((n) => n.captador))])
+      avisar('sem-captador', 'erro', nomes.length > 0 && nomes.every((n) => n.piezo) ? 'O piezo não chega ao jack.' : 'Nenhuma bobina chega ao jack.', [...new Set(nomes.map((n) => n.captador))])
     }
+  } else if (base.ativas.length > 0 && base.leitura === null && base.ativas.every((i) => nomes[i]!.piezo)) {
+    avisar('piezo-sem-leitura', 'info', 'Piezo: o multímetro não lê nada, e isso é normal. O sinal chega ao jack.', [jack.id])
   } else if (base.ativas.length > 0 && base.leitura === null) {
     avisar(
       'circuito-aberto',

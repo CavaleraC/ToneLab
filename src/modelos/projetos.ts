@@ -387,6 +387,35 @@ export const projetoMusicMan = (): Projeto =>
     { chave: 'toggle', linhas: [{ captador: 2 }, { captador: 2 }] },
   )
 
+// ---------------------------------------------------------------- violão
+
+/** Sem volume: o piezo vai direto ao jack. Sem ponte das cordas no terra: a do violão é de madeira. */
+const piezoDireto = (nome: string, modelo: string) => (): Projeto =>
+  montar(
+    nome,
+    [[captadorDoCatalogo(modelo, 'piezo', 'Piezo'), 0, 0], [jack, 50, 280]],
+    [['piezo.a.mais', 'jack.ponta'], ['piezo.a.menos', 'jack.manga']],
+    { chave: ':unica', linhas: [{ piezo: 1 }] },
+  )
+
+export const projetoRastilho = piezoDireto('Piezo de rastilho', 'Piezo de rastilho genérico')
+export const projetoTresDiscos = piezoDireto('Piezo de 3 discos', '3 discos Murata 7BB-27-4')
+
+export const projetoBoca = (): Projeto =>
+  montar(
+    'Captador de boca com volume',
+    [
+      [captadorDoCatalogo('Fender Cypress', 'captador', 'Captador de boca'), 70, 0],
+      [pot('volume', 'Volume', 'volume', 250e3), 0, 280],
+      [jack, 230, 280],
+    ],
+    [
+      ['captador.a.mais', 'volume.3'], ['captador.a.menos', 'jack.manga'],
+      ['volume.1', 'jack.manga'], ['volume.2', 'jack.ponta'],
+    ],
+    { chave: ':unica', linhas: [{ captador: 1 }] },
+  )
+
 interface Modelo {
   nome: string
   detalhe: string
@@ -412,7 +441,14 @@ const DE_BAIXO: Omit<Modelo, 'instrumento'>[] = [
   { nome: 'Dois soapbars', detalhe: '2 soapbars, 2 volumes e 1 tone', criar: projetoSoapbars },
 ]
 
+const DE_VIOLAO: Omit<Modelo, 'instrumento'>[] = [
+  { nome: 'Piezo de rastilho', detalhe: 'Direto no jack, sem volume', criar: projetoRastilho },
+  { nome: 'Piezo de 3 discos', detalhe: 'Colados no tampo, direto no jack', criar: projetoTresDiscos },
+  { nome: 'Captador de boca com volume', detalhe: '1 captador magnético e 1 volume', criar: projetoBoca },
+]
+
 export const MODELOS: Modelo[] = [
   ...DE_GUITARRA.map((m): Modelo => ({ ...m, instrumento: 'guitarra' })),
   ...DE_BAIXO.map((m): Modelo => ({ ...m, instrumento: 'baixo' })),
+  ...DE_VIOLAO.map((m): Modelo => ({ ...m, instrumento: 'violao' })),
 ]

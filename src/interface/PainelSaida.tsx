@@ -1,4 +1,3 @@
-import type { ResultadoTeste } from '../motor/tipos.ts'
 import { useLoja } from '../projeto/loja.ts'
 import { descreverAtivas, formatarOhms } from '../projeto/textos.ts'
 import type { Selecao } from './Bancada.tsx'
@@ -6,14 +5,7 @@ import { useOhmimetro } from './ohmimetro.ts'
 import { PainelOhmimetro } from './PainelOhmimetro.tsx'
 import { Propriedades } from './Propriedades.tsx'
 import { useTeste } from './teste.tsx'
-
-function veredito(r: ResultadoTeste): { texto: string; problema: boolean } {
-  const tem = (g: string) => r.diagnosticos.some((d) => d.gravidade === g)
-  if (tem('erro')) return { texto: 'Tem erro na ligação', problema: true }
-  if (tem('aviso')) return { texto: 'Confira a ligação', problema: true }
-  if (tem('info')) return { texto: 'Sem som agora', problema: false }
-  return { texto: 'Funciona', problema: false }
-}
+import { veredito } from './veredito.ts'
 
 interface Props {
   selecao: Selecao

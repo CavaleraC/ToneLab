@@ -1,7 +1,7 @@
 import { DIELETRICOS, modeloPelaFonte } from '../catalogo/pecas.ts'
 import type { Captador, Chave, Peca } from '../motor/tipos.ts'
-import { cordasDe, FORMATOS, formatoDe } from '../projeto/formatos.ts'
-import { formatarCapacitancia, formatarResistencia } from '../projeto/textos.ts'
+import { cordasDe, ehPiezo, FORMATOS, formatoDe, instrumentoDoFormato } from '../projeto/formatos.ts'
+import { formatarCapacitancia, formatarResistencia, valorDoCaptador } from '../projeto/textos.ts'
 import { formatoDaChave } from './medidas.ts'
 
 const FUNCOES = { volume: 'Volume', tone: 'Tone', outro: 'Outra função' }
@@ -19,11 +19,15 @@ const fiosDe = (c: Captador) => `${c.condutores ?? c.bobinas.length * 2} fios${c
 /** O que a peça é, qualquer que seja o nome dado a ela. */
 export function identificar(p: Peca): { tipo: string; variacao: string } {
   switch (p.tipo) {
-    case 'captador':
+    case 'captador': {
+      const f = formatoDe(p)
+      const modelo = p.modelo ?? modeloPelaFonte(p) ?? p.marca ?? 'Modelo não informado'
+      if (ehPiezo(f)) return { tipo: FORMATOS[f], variacao: `${modelo}. ${valorDoCaptador(p)}, 2 fios` }
       return {
-        tipo: `Captador ${FORMATOS[formatoDe(p)]}`,
-        variacao: `${p.modelo ?? modeloPelaFonte(p) ?? p.marca ?? 'Modelo não informado'}. ${p.bobinas.length > 1 ? `${p.bobinas.length} bobinas` : '1 bobina'}, ${fiosDe(p)}`,
+        tipo: instrumentoDoFormato(f) === 'violao' ? `Captador de ${FORMATOS[f].toLowerCase()}` : `Captador ${FORMATOS[f]}`,
+        variacao: `${modelo}. ${p.bobinas.length > 1 ? `${p.bobinas.length} bobinas` : '1 bobina'}, ${fiosDe(p)}`,
       }
+    }
     case 'potenciometro':
       return {
         tipo: p.pushPull ? 'Potenciômetro push-pull' : 'Potenciômetro',

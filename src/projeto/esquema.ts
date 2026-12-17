@@ -22,11 +22,11 @@ const cordas = z.number().int().min(4).max(8)
 const captador = z.object({
   tipo: z.literal('captador'),
   ...base,
-  bobinas: z.array(z.object({ ...base, resistencia: positivo })).min(1),
+  bobinas: z.array(z.union([z.object({ ...base, resistencia: positivo }), z.object({ ...base, capacitancia: positivo })])).min(1),
   origem,
   marca: z.string().optional(),
   modelo: z.string().optional(),
-  formato: z.enum(['p90', 'precision', 'jazz', 'musicman', 'soapbar']).optional(),
+  formato: z.enum(['p90', 'precision', 'jazz', 'musicman', 'soapbar', 'rastilho', 'contato', 'contato3', 'boca', 'boca-hum']).optional(),
   cordas: cordas.optional(),
   condutores: z.literal(2).optional(),
   internas: z.literal('paralelo').optional(),

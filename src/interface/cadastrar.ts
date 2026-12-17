@@ -4,7 +4,7 @@ import { copiarDoCatalogo } from '../catalogo/pecas.ts'
 import { baixar, escolherTexto } from '../projeto/arquivo.ts'
 import { gravarCadastro, lerCadastro, novoId, useCadastro, type CaptadorProprio } from '../projeto/cadastro.ts'
 import { ErroDeArquivo } from '../projeto/esquema.ts'
-import type { Formato } from '../projeto/formatos.ts'
+import type { Formato, Instrumento } from '../projeto/formatos.ts'
 import { usePainel } from './painel.ts'
 
 /** Ações sobre "Meus captadores", comuns ao menu de cima e à lista de peças. */
@@ -22,9 +22,9 @@ const avisarSeFalhou = () => {
   }
 }
 
-const formatoInicial = (): Formato => (usePainel.getState().instrumento === 'baixo' ? 'jazz' : 'humbucker')
+const FORMATO_INICIAL: Record<Instrumento, Formato> = { guitarra: 'humbucker', baixo: 'jazz', violao: 'rastilho' }
 
-export const cadastrar = (formato = formatoInicial()) =>
+export const cadastrar = (formato = FORMATO_INICIAL[usePainel.getState().instrumento]) =>
   abrir('Cadastrar captador', { id: novoId(), nome: '', formato, resistencias: [], fonte: 'multimetro' })
 
 export const editarCaptador = (c: CaptadorProprio) => abrir('Editar captador', c)
