@@ -44,7 +44,7 @@ export const hsh: Circuito = {
     { tipo: 'potenciometro', id: 'volume', nome: 'Volume', funcao: 'volume', resistencia: 500e3, curva: 'audio10', origem: dimarzio, origemCurva },
     { tipo: 'potenciometro', id: 'tone', nome: 'Tone', funcao: 'tone', resistencia: 500e3, curva: 'audio10', origem: dimarzio, origemCurva },
     { tipo: 'capacitor', id: 'cap', nome: 'Capacitor de tone', capacitancia: 22e-9, dieletrico: 'ceramico', origem: dimarzio },
-    { tipo: 'ponto', id: 'terra', nome: 'Terra', aterramento: true },
+    { tipo: 'ponto', id: 'terra', nome: 'Ponte das cordas', aterramento: true, formato: 'ponte' },
     { tipo: 'jack', id: 'jack', nome: 'Jack' },
   ],
   fios: [

@@ -61,7 +61,7 @@ const pot = (id: string, nome: string, funcao: 'volume' | 'tone', resistencia: n
   ...(puxa && { pushPull: pushPull() }),
 })
 const capacitor = (id: string, nome = 'Capacitor'): Peca => ({ tipo: 'capacitor', id, nome, capacitancia: 22e-9, dieletrico: 'ceramico', origem: com22nF })
-const terra: Peca = { tipo: 'ponto', id: 'terra', nome: 'Terra', aterramento: true }
+const terra: Peca = { tipo: 'ponto', id: 'terra', nome: 'Ponte das cordas', aterramento: true, formato: 'ponte' }
 const jack: Peca = { tipo: 'jack', id: 'jack', nome: 'Jack' }
 
 const JB = 'Seymour Duncan JB'
