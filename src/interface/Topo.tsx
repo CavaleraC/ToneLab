@@ -49,10 +49,8 @@ export function Topo(props: Props) {
         <Aba nome="Arquivo">
           <Item onClick={() => aoTrocar(projetoVazio())}>Novo em branco</Item>
           <Sub nome="Novo a partir de um modelo">
-            {(Object.keys(INSTRUMENTOS) as Instrumento[]).map((i, n) => (
-              <Menu.Group key={i}>
-                {n > 0 && <Risco />}
-                <Menu.GroupLabel className="px-3 pt-1 pb-0.5 text-[13px] opacity-75">{INSTRUMENTOS[i].nome}</Menu.GroupLabel>
+            {(Object.keys(INSTRUMENTOS) as Instrumento[]).map((i) => (
+              <Sub key={i} nome={INSTRUMENTOS[i].nome}>
                 {MODELOS.filter((m) => m.instrumento === i).map((m) => (
                   <Item key={m.nome} onClick={() => aoTrocar(m.criar())}>
                     <span>
@@ -61,7 +59,7 @@ export function Topo(props: Props) {
                     </span>
                   </Item>
                 ))}
-              </Menu.Group>
+              </Sub>
             ))}
           </Sub>
           <Risco />
