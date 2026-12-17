@@ -3,14 +3,16 @@ import { Menubar } from '@base-ui/react/menubar'
 import { useReactFlow } from '@xyflow/react'
 import { useState, type ReactNode } from 'react'
 import { useOhmimetro } from './ohmimetro.ts'
-import { ehCaptador, FAMILIAS, GRUPOS, itemProprio, itensDa } from '../catalogo/pecas.ts'
+import { ehCaptador, familiasDe, GRUPOS, itemProprio, itensDa } from '../catalogo/pecas.ts'
 import { MODELOS } from '../modelos/projetos.ts'
 import { useCadastro } from '../projeto/cadastro.ts'
 import { projetoVazio, type Projeto } from '../projeto/esquema.ts'
+import { INSTRUMENTOS, type Instrumento } from '../projeto/formatos.ts'
 import { lerAnterior, useLoja } from '../projeto/loja.ts'
 import { cadastrar, editarCaptador, exportarLista, importarLista } from './cadastrar.ts'
 import { DialogoAtalhos } from './DialogoAtalhos.tsx'
 import { itemDeMenu, popupDeMenu } from './estilos.ts'
+import { usePainel } from './painel.ts'
 import { useVista } from './vista.ts'
 
 interface Props {
@@ -28,6 +30,7 @@ export function Topo(props: Props) {
   const { temSelecao, aoTrocar, aoAbrir, aoSalvar, aoAdicionar, aoExcluir, aoSelecionarTudo, aoVerTudo } = props
   const nome = useLoja((s) => s.projeto.nome)
   const vazio = useLoja((s) => s.projeto.pecas.length === 0)
+  const instrumento = usePainel((s) => s.instrumento)
   const temJack = useLoja((s) => s.projeto.pecas.some((p) => p.tipo === 'jack'))
   const alterado = useLoja((s) => s.alterado)
   const podeDesfazer = useLoja((s) => s.passado.length > 0)
@@ -46,13 +49,19 @@ export function Topo(props: Props) {
         <Aba nome="Arquivo">
           <Item onClick={() => aoTrocar(projetoVazio())}>Novo em branco</Item>
           <Sub nome="Novo a partir de um modelo">
-            {MODELOS.map((m) => (
-              <Item key={m.nome} onClick={() => aoTrocar(m.criar())}>
-                <span>
-                  <span className="block">{m.nome}</span>
-                  <span className="block text-[13px] opacity-75">{m.detalhe}</span>
-                </span>
-              </Item>
+            {(Object.keys(INSTRUMENTOS) as Instrumento[]).map((i, n) => (
+              <Menu.Group key={i}>
+                {n > 0 && <Risco />}
+                <Menu.GroupLabel className="px-3 pt-1 pb-0.5 text-[13px] opacity-75">{INSTRUMENTOS[i].nome}</Menu.GroupLabel>
+                {MODELOS.filter((m) => m.instrumento === i).map((m) => (
+                  <Item key={m.nome} onClick={() => aoTrocar(m.criar())}>
+                    <span>
+                      <span className="block">{m.nome}</span>
+                      <span className="block text-[13px] opacity-75">{m.detalhe}</span>
+                    </span>
+                  </Item>
+                ))}
+              </Menu.Group>
             ))}
           </Sub>
           <Risco />
@@ -86,7 +95,7 @@ export function Topo(props: Props) {
             <Menu.Group key={g}>
               {i > 0 && <Risco />}
               <Menu.GroupLabel className="px-3 pt-1 pb-0.5 text-[13px] opacity-75">{g}</Menu.GroupLabel>
-              {FAMILIAS.filter((f) => f.grupo === g).map((f) => {
+              {familiasDe(g, instrumento).map((f) => {
                 const itens = [...itensDa(f), ...proprios.filter((c) => c.formato === f.id).map(itemProprio)]
                 return itens.length === 1 && !ehCaptador(f) ? (
                   <Item key={f.id} disabled={f.id === 'jack' && temJack} onClick={() => aoAdicionar(itens[0]!.chave)}>

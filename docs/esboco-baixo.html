@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<title>Esboço: captadores de baixo</title>
+<!-- Esboço da fase 4.5, à espera de aprovação. Não faz parte do programa. -->
+<style>
+body{margin:0;background:#DCE7DD;color:#1F2B27;font-family:Archivo,system-ui,sans-serif}
+svg{display:block;width:100%;max-width:1060px;margin:0 auto}
+text{font:13px Archivo,system-ui,sans-serif;fill:#1F2B27;text-anchor:middle}
+.n{font-size:15px;font-weight:600}.c{fill:#EFE6CF}.m{stroke:#1F2B27;stroke-width:1.5}
+</style>
+<svg viewBox="0 0 1060 690" role="img" aria-label="Captadores Precision, Jazz, Music Man e Soapbar, apagados em cima e ativos embaixo, e a ponte de 4 cordas"><g id="cena"></g></svg>
+<script>
+const metal='#C9D0CC',chapa='#AEB8B3',escuro='#1F2B27',bobina='#3A4642',viva='#12A150',fen='#8A5A3A'
+const r=(x,y,w,h,rx,f,o='')=>`<rect class="m" x="${x}" y="${y}" width="${w}" height="${h}" rx="${rx}" fill="${f}" ${o}/>`
+const c=(x,y,q,f=metal)=>`<circle class="m" cx="${x}" cy="${y}" r="${q}" fill="${f}"/>`
+const paraf=(x,y)=>c(x,y,4.5)+`<path d="M${x-2.5} ${y}H${x+2.5}" stroke="${escuro}" stroke-width="1.4"/>`
+const pino=(x,y,t,cor)=>`<g transform="translate(${x},${y})"><path class="m" d="M-6 0H6V22A6 6 0 0 1 -6 22Z" fill="${metal}"/>${cor?`<rect x="-5" y="1" width="10" height="6" fill="${cor}"/>`:''}<circle cy="20" r="3" fill="${escuro}"/><text class="c" y="-7">${t}</text></g>`
+const cor=a=>a?viva:bobina
+const base=(y,w=114)=>r(105-w/2,y,w,120-y,5,fen)
+// Corda grave à esquerda, como nos captadores de guitarra do programa.
+const precision=a=>base(96)+
+  r(6,14,104,46,9,escuro)+r(100,52,104,46,9,escuro)+
+  r(13,20,90,34,7,cor(a))+r(107,58,90,34,7,cor(a))+
+  [25,45,71,91].map(x=>c(x,37,5.5)).join('')+[119,139,165,185].map(x=>c(x,75,5.5)).join('')+
+  pino(88,120,'+')+pino(122,120,'−')
+const jazz=a=>base(80)+
+  [58,152].map(x=>r(x-11,38,22,56,9,escuro)+paraf(x,45)+paraf(x,87)).join('')+
+  r(3,48,204,36,7,escuro)+r(10,53,190,26,6,cor(a))+
+  [25,43,73,91,119,137,167,185].map(x=>c(x,66,5.5)).join('')+pino(88,120,'+')+pino(122,120,'−')
+const mm=([a,b])=>r(0,46,22,34,11,escuro)+[26,68].map(y=>r(188,y,22,32,11,escuro)).join('')+paraf(9,63)+paraf(201,42)+paraf(201,84)+
+  r(12,10,186,110,9,escuro)+r(19,16,172,38,8,cor(a))+r(19,60,172,38,8,cor(b))+
+  [43,84,126,167].map(x=>c(x,35,11)+c(x,79,11)).join('')+
+  ['N+','N−','S+','S−'].map((t,i)=>pino([31,63,105,137][i],120,t)).join('')+pino(177,120,'shield')
+const soap=([a,b])=>r(2,12,206,108,12,escuro)+paraf(14,24)+paraf(196,24)+paraf(14,92)+paraf(196,92)+
+  [[22,a],[62,b]].map(([y,l])=>`<rect x="28" y="${y}" width="154" height="32" rx="7" fill="${l?viva:'#2B3834'}" stroke="${l?'#1F2B27':'#54625D'}" stroke-width="1.5" ${l?'':'stroke-dasharray="5 4"'}/>`).join('')+
+  pino(78,120,'+')+pino(112,120,'−')+pino(158,120,'shield')
+const ponte=r(0,34,170,52,5,metal)+paraf(10,44)+paraf(160,44)+
+  [0,1,2,3].map(i=>{const x=20+i*34;return r(x,8,28,42,4,chapa)+c(x+14,29,7)+`<path d="M${x+14} 0V22" stroke="${escuro}" stroke-width="${4-i*.8}"/>`}).join('')+
+  r(21,62,128,16,8,chapa)
+const peca=(x,y,n,d)=>`<g transform="translate(${x},${y})"><text class="n" x="105" y="-10">${n}</text>${d}</g>`
+const X=[40,297,554,811]
+cena.innerHTML=`<text class="n" x="530" y="34">Apagados</text>`+
+ peca(X[0],76,'Precision',precision(0))+peca(X[1],76,'Jazz',jazz(0))+peca(X[2],76,'Music Man',mm([0,0]))+peca(X[3],76,'Soapbar',soap([0,0]))+
+ `<text class="n" x="530" y="272">Ativos</text>`+
+ peca(X[0],314,'Precision',precision(1))+peca(X[1],314,'Jazz',jazz(1))+peca(X[2],314,'Music Man, só uma bobina',mm([1,0]))+peca(X[3],314,'Soapbar',soap([1,1]))+
+ `<g transform="translate(445,556)"><text class="n" x="85" y="-14">Ponte das cordas, 4 cordas</text>${ponte}</g>`
+</script>
+</html>

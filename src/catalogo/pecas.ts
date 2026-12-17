@@ -1,9 +1,18 @@
 import { z } from 'zod'
 import { blade3, blade5, miniToggle, pushPull, superSwitch5, toggle3 } from '../modelos/chaves.ts'
 import type { Captador, Dieletrico, Origem, Peca, Selo } from '../motor/tipos.ts'
-import { criarProprio, FORMATOS, useCadastro, type CaptadorProprio, type Formato } from '../projeto/cadastro.ts'
-import { BOBINAS_DO_HUMBUCKER, CORES_DE_FIO } from '../projeto/esquema.ts'
-import { formatarCapacitancia, formatarResistencia } from '../projeto/textos.ts'
+import { criarProprio, useCadastro, type CaptadorProprio } from '../projeto/cadastro.ts'
+import { CORES_DE_FIO } from '../projeto/esquema.ts'
+import {
+  FORMATOS,
+  instrumentoDoFormato,
+  marcasDoFormato,
+  nomesDasBobinas,
+  TODOS_OS_FORMATOS,
+  type Formato,
+  type Instrumento,
+} from '../projeto/formatos.ts'
+import { formatarCapacitancia, formatarResistencia, resistenciaTotal } from '../projeto/textos.ts'
 import bruto from './captadores.json'
 import brutoCores from './cores.json'
 
@@ -19,10 +28,15 @@ const captadores = z
     z.object({
       modelo: z.string(),
       marca: z.string(),
-      formato: z.enum(['humbucker', 'single', 'p90']),
+      formato: z.enum(TODOS_OS_FORMATOS),
+      /** Do captador inteiro, com as bobinas em série. */
       resistencia: z.number().positive(),
-      /** Henries, medidos a 120 Hz. Ausente: a fonte não informa. */
+      /** Duas bobinas já unidas por dentro. */
+      condutores: z.literal(2).optional(),
+      /** Henries. Ausente: a fonte não informa. */
       indutancia: z.number().positive().optional(),
+      /** Frequência em que a indutância foi medida, quando a fonte diz. */
+      hertz: z.number().positive().optional(),
       selo,
       fonte: z.string(),
     }),
@@ -35,24 +49,28 @@ const coresDe = (marca: string) => CORES_POR_MARCA.find((m) => m.marca === marca
 export function captadorDoCatalogo(modelo: string, id: string, nome: string): Captador {
   const c = captadores.find((x) => x.modelo === modelo)
   if (!c) throw new Error(`Captador fora do catálogo: ${modelo}`)
-  const single = c.formato !== 'humbucker'
-  const cores = single ? undefined : coresDe(c.marca)
+  const nomes = nomesDasBobinas(c.formato)
+  const cores = c.formato === 'humbucker' ? coresDe(c.marca) : undefined
   return {
     tipo: 'captador',
     id,
     nome,
     marca: c.marca,
-    ...(c.formato === 'p90' && { formato: 'p90' as const }),
-    bobinas: single
-      ? [{ id: 'a', nome: 'Bobina', resistencia: c.resistencia }]
-      : ['a', 'b'].map((b, i) => ({ id: b, nome: BOBINAS_DO_HUMBUCKER[i]!, resistencia: c.resistencia / 2 })),
-    origem: { selo: c.selo, fonte: `${c.fonte}, ${c.modelo}${single ? '' : '. Bobinas supostas iguais'}` },
+    modelo: c.modelo,
+    ...(c.condutores && { condutores: c.condutores }),
+    ...marcasDoFormato(c.formato),
+    bobinas: nomes.map((n, i) => ({ id: 'ab'[i]!, nome: n, resistencia: c.resistencia / nomes.length })),
+    origem: { selo: c.selo, fonte: `${c.fonte}, ${c.modelo}${nomes.length > 1 ? '. Bobinas supostas iguais' : ''}` },
     ...(c.indutancia !== undefined && {
-      indutancia: { valor: c.indutancia, origem: { selo: c.selo, fonte: `${c.fonte}, ${c.modelo}, a 120 Hz` } },
+      indutancia: { valor: c.indutancia, origem: { selo: c.selo, fonte: `${c.fonte}, ${c.modelo}${c.hertz ? `, a ${c.hertz} Hz` : ''}` } },
     }),
     ...(cores && { cores }),
   }
 }
+
+/** Projetos antigos não guardam o modelo, mas a fonte da resistência o cita. */
+export const modeloPelaFonte = (p: Captador): string | undefined =>
+  captadores.find((c) => [`${c.fonte}, ${c.modelo}`, `${c.fonte}, ${c.modelo}. Bobinas supostas iguais`].includes(p.origem.fonte))?.modelo
 
 /** Rascunho de cadastro a partir de um item do catálogo. `null` se não for captador. */
 export function copiarDoCatalogo(chave: string): Omit<CaptadorProprio, 'id'> | null {
@@ -64,6 +82,7 @@ export function copiarDoCatalogo(chave: string): Omit<CaptadorProprio, 'id'> | n
     marca: c.marca,
     formato: c.formato,
     resistencias: [c.resistencia],
+    ...(c.condutores && { condutores: c.condutores }),
     ...(c.indutancia !== undefined && { indutancia: c.indutancia }),
     fonte: 'copia',
     copiadoDe: `${c.modelo}, ${c.selo.toLowerCase()} por ${c.fonte}`,
@@ -79,7 +98,7 @@ export const itemProprio = (c: CaptadorProprio): ItemCatalogo => ({
   chave: `${PROPRIO}${c.id}`,
   familia: c.formato,
   rotulo: c.nome,
-  detalhe: formatarResistencia(c.resistencias.reduce((s, r) => s + r, 0)),
+  detalhe: formatarResistencia(resistenciaTotal(criarProprio(c, 'x', ''))),
   nomes: NOMES_DE_CAPTADOR,
   criar: (id, nome) => criarProprio(c, id, nome),
 })
@@ -114,7 +133,7 @@ export const DIELETRICOS: Record<Dieletrico, string> = { ceramico: 'Cerâmico', 
 
 /** Um desenho por família na lista de peças. Com mais de um item, a pessoa escolhe qual. */
 export const FAMILIAS: Familia[] = [
-  ...(Object.keys(FORMATOS) as Formato[]).map((id): Familia => ({ id, grupo: 'Captadores', nome: FORMATOS[id] })),
+  ...TODOS_OS_FORMATOS.map((id): Familia => ({ id, grupo: 'Captadores', nome: FORMATOS[id] })),
   { id: 'potenciometro', grupo: 'Controles', nome: 'Potenciômetro' },
   { id: 'push-pull', grupo: 'Controles', nome: 'Potenciômetro push-pull' },
   { id: 'seletora', grupo: 'Controles', nome: 'Chave seletora' },
@@ -129,6 +148,10 @@ export const FAMILIAS: Familia[] = [
 ]
 
 export const ehCaptador = (f: Familia): f is Familia & { id: Formato } => f.id in FORMATOS
+
+/** Captadores só do instrumento. As outras peças servem a todos. */
+export const familiasDe = (grupo: Familia['grupo'], i: Instrumento): Familia[] =>
+  FAMILIAS.filter((f) => f.grupo === grupo && (!ehCaptador(f) || instrumentoDoFormato(f.id) === i))
 
 export const itensDa = (f: Familia): ItemCatalogo[] => catalogo.filter((i) => i.familia === f.id)
 

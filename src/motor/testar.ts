@@ -17,6 +17,7 @@ import {
   type Peca,
   type ResultadoTeste,
   type Seletor,
+  type Uniao,
 } from './tipos.ts'
 
 const FREQUENCIA = 1000
@@ -43,7 +44,7 @@ function positivo(valor: number): boolean {
 const todosDoCaptador = (c: Captador) => c.bobinas.flatMap((b) => [`${c.id}.${b.id}.mais`, `${c.id}.${b.id}.menos`])
 
 /** A malha do cabo do humbucker. Não toca em nenhuma bobina: só os fios a ligam a algo. */
-const shieldDe = (c: Captador) => (c.bobinas.length > 1 ? [`${c.id}.shield`] : [])
+const shieldDe = (c: Captador) => (c.bobinas.length > 1 && !c.semShield ? [`${c.id}.shield`] : [])
 
 /** A chave da peça: ela mesma, ou a que vem no potenciômetro push-pull. */
 export function seletorDe(peca: Peca): Seletor | undefined {
@@ -296,7 +297,12 @@ function montar(
     } else if (peca.tipo === 'captador') {
       if (peca.condutores === 2) {
         peca.bobinas.slice(1).forEach((b, i) => {
-          uf.unir(idx(`${peca.id}.${peca.bobinas[i]!.id}.menos`), idx(`${peca.id}.${b.id}.mais`))
+          const anterior = `${peca.id}.${peca.bobinas[i]!.id}`
+          const esta = `${peca.id}.${b.id}`
+          if (peca.internas === 'paralelo') {
+            uf.unir(idx(`${anterior}.mais`), idx(`${esta}.mais`))
+            uf.unir(idx(`${anterior}.menos`), idx(`${esta}.menos`))
+          } else uf.unir(idx(`${anterior}.menos`), idx(`${esta}.mais`))
         })
       }
       const [mais, menos] = peca.polaridadeInvertida ? ['menos', 'mais'] : ['mais', 'menos']
@@ -453,8 +459,9 @@ interface Medida {
   leitura: number | null
   /** Módulo e sinal da resposta de cada bobina no jack. */
   respostas: Complexo[]
-  bobinas: BobinaTestada[]
+  bobinas: Omit<BobinaTestada, 'nivel'>[]
   ativas: number[]
+  unioes: Record<string, Uniao>
 }
 
 type Pot = Extract<Peca, { tipo: 'potenciometro' }>
@@ -660,7 +667,40 @@ export function testar(circuito: Circuito, estado?: Estado): ResultadoTeste {
     avisar('terminal-solto', 'aviso', `Sem ligação: ${soltos.slice(0, 4).map((s) => s.nome).join('; ')}${soltos.length > 4 ? ` e mais ${soltos.length - 4}` : ''}.`, soltos.map((s) => s.id))
   }
 
-  return { leitura: atual.leitura, bobinas: atual.bobinas, diagnosticos }
+  // O brilho compara com os volumes abertos e o resto como está, para o tone não apagar a cor.
+  const semCorte = { ...giros, ...todosEm(volumes, 1), ...todosEm(volumes.filter((p) => invertidos.includes(p)), 0) }
+  const cheias = [medir(semCorte), ...(outros.length > 0 ? [0, 0.5, 1].map((g) => medir({ ...semCorte, ...todosEm(outros, g) })) : [])]
+  const modulo = (m: Medida, i: number) => Math.sqrt(modulo2(m.respostas[i]!))
+  const nivel = (i: number) => {
+    const cheio = Math.max(0, ...cheias.filter((m) => m.ativas.includes(i)).map((m) => modulo(m, i)))
+    if (cheio === 0) return atual.ativas.includes(i) ? 1 : 0
+    return atual.bobinas[i]!.situacao === 'curto' ? 0 : Math.min(1, modulo(atual, i) / cheio)
+  }
+  return {
+    leitura: atual.leitura,
+    bobinas: atual.bobinas.map((b, i) => ({ ...b, nivel: nivel(i) })),
+    unioes: cheias[0]!.unioes,
+    diagnosticos,
+  }
+}
+
+/** Série ou paralelo, pelos nós das duas bobinas de cada captador. Só com as duas soando. */
+function unirBobinas(banca: Bancada, lig: Ligacoes, ativas: number[]): Record<string, Uniao> {
+  const unioes: Record<string, Uniao> = {}
+  const elementos = [...banca.resistivos, ...banca.capacitores].filter((e) => e.a !== e.b)
+  const jack = [banca.no(lig.ponta), banca.no(lig.manga)]
+  for (const id of new Set(banca.bobinas.map((b) => b.captador))) {
+    const par = banca.bobinas.flatMap((b, i) => (b.captador === id ? [{ ...b, i }] : []))
+    if (par.length !== 2 || !par.every((b) => ativas.includes(b.i))) continue
+    const [x, y] = par as [(typeof par)[0], (typeof par)[0]]
+    const comuns = [x.mais, x.menos].filter((n) => n === y.mais || n === y.menos)
+    if (comuns.length === 2) unioes[id] = 'paralelo'
+    // Em série, nada mais se liga à emenda: toda a corrente de uma passa pela outra.
+    else if (comuns.length === 1 && !jack.includes(comuns[0]!) && elementos.filter((e) => e.a === comuns[0] || e.b === comuns[0]).length === 2) {
+      unioes[id] = 'serie'
+    }
+  }
+  return unioes
 }
 
 interface Opcoes {
@@ -703,7 +743,7 @@ function medirTudo(
   const sinais = medirSinais(banca, lig, frequencia)
   const modulos = sinais.map((s) => Math.sqrt(modulo2(s.resposta)))
   const minimo = LIMIAR_RELATIVO * Math.max(0, ...modulos)
-  const bobinas = sinais.map(({ curto, resposta }, i): BobinaTestada => {
+  const bobinas = sinais.map(({ curto, resposta }, i): Medida['bobinas'][number] => {
     const { captador, bobina } = banca.bobinas[i]!
     if (curto) return { captador, bobina, situacao: 'curto', polaridade: 0 }
     if (modulos[i]! > LIMIAR_ABSOLUTO && modulos[i]! >= minimo) {
@@ -711,11 +751,13 @@ function medirTudo(
     }
     return { captador, bobina, situacao: 'sem-sinal', polaridade: 0 }
   })
+  const ativas = bobinas.flatMap((b, i) => (b.situacao === 'ativa' ? [i] : []))
   return {
     leitura: lerMultimetro(banca, lig),
     respostas: sinais.map((s) => s.resposta),
     bobinas,
-    ativas: bobinas.flatMap((b, i) => (b.situacao === 'ativa' ? [i] : [])),
+    ativas,
+    unioes: unirBobinas(banca, lig, ativas),
   }
 }
 

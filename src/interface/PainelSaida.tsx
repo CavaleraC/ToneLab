@@ -36,7 +36,7 @@ export function PainelSaida({ selecao, aoMostrar }: Props) {
             <output className="block text-[40px] leading-tight font-semibold whitespace-nowrap">
               {formatarOhms(resultado.leitura)}
             </output>
-            <p className="text-base">{descreverAtivas(pecas, resultado.bobinas)}</p>
+            <p className="text-base">{descreverAtivas(pecas, resultado.bobinas, resultado.unioes)}</p>
             <p
               className={`mt-3 border-l-4 pl-2.5 text-lg font-semibold ${v.problema ? 'border-orange-drop' : 'border-baquelite'}`}
             >

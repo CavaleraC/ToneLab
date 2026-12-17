@@ -1,7 +1,8 @@
 import { z } from 'zod'
 import { create } from 'zustand'
 import type { Captador, Origem } from '../motor/tipos.ts'
-import { BOBINAS_DO_HUMBUCKER, CORES_DE_FIO, ErroDeArquivo } from './esquema.ts'
+import { CORES_DE_FIO, ErroDeArquivo } from './esquema.ts'
+import { marcasDoFormato, nomesDasBobinas, temDuasBobinas, TODOS_OS_FORMATOS } from './formatos.ts'
 
 /** Captadores cadastrados pela pessoa. Ficam no navegador; o projeto leva uma cópia. */
 
@@ -11,8 +12,6 @@ export const FONTES = {
   site: 'Site do fabricante',
   copia: 'Copiado do catálogo',
 } as const
-export const FORMATOS = { humbucker: 'Humbucker', single: 'Single', p90: 'P90' } as const
-export type Formato = keyof typeof FORMATOS
 export type Fonte = keyof typeof FONTES
 
 const positivo = z.number().min(1e-18).max(1e12)
@@ -22,10 +21,12 @@ const captadorProprio = z
     id: z.string().min(1),
     nome: z.string().trim().min(1),
     marca: z.string().optional(),
-    formato: z.enum(['humbucker', 'single', 'p90']),
-    /** Humbucker com dois fios: as bobinas já vêm em série e não há split. */
+    formato: z.enum(TODOS_OS_FORMATOS),
+    /** Duas bobinas com dois fios: já vêm unidas por dentro e não há split. */
     condutores: z.literal(2).optional(),
-    /** Ohms. Um valor = total. Dois = cada bobina, só para humbucker. */
+    /** Só com dois fios. Ausente: em série. */
+    internas: z.literal('paralelo').optional(),
+    /** Ohms. Um valor = total. Dois = cada bobina, só para quem tem duas. */
     resistencias: z.array(positivo).min(1).max(2),
     fonte: z.enum(['multimetro', 'embalagem', 'site', 'copia']),
     /** Origem dos valores quando `fonte` é `copia`. */
@@ -37,9 +38,10 @@ const captadorProprio = z
     cores: z.record(z.string(), z.enum(CORES_DE_FIO)).optional(),
     observacao: z.string().optional(),
   })
-  .refine((c) => c.formato === 'humbucker' || (c.resistencias.length === 1 && !c.condutores), {
-    message: 'Single e P90 têm só uma bobina.',
+  .refine((c) => temDuasBobinas(c.formato) || (c.resistencias.length === 1 && !c.condutores), {
+    message: 'Este formato tem só uma bobina.',
   })
+  .refine((c) => !c.internas || c.condutores === 2, { message: 'Bobinas em paralelo por dentro pedem dois fios.' })
 export type CaptadorProprio = z.infer<typeof captadorProprio>
 
 const arquivo = z.object({
@@ -55,22 +57,25 @@ export function criarProprio(c: CaptadorProprio, id: string, nome: string): Capt
     selo: 'Seu',
     fonte: c.fonte === 'copia' && c.copiadoDe ? `${FONTES.copia}: ${c.copiadoDe}` : FONTES[c.fonte],
   }
-  const supostas = c.formato === 'humbucker' && segunda === undefined
+  const nomes = nomesDasBobinas(c.formato)
+  const supostas = nomes.length > 1 && segunda === undefined
+  // Em paralelo, o total medido é metade de cada bobina. Em série, o dobro.
+  const cada = c.internas === 'paralelo' ? primeira * 2 : primeira / 2
   return {
     tipo: 'captador',
     id,
     nome,
-    bobinas:
-      c.formato !== 'humbucker'
-        ? [{ id: 'a', nome: 'Bobina', resistencia: primeira }]
-        : [
-            { id: 'a', nome: BOBINAS_DO_HUMBUCKER[0], resistencia: segunda === undefined ? primeira / 2 : primeira },
-            { id: 'b', nome: BOBINAS_DO_HUMBUCKER[1], resistencia: segunda ?? primeira / 2 },
-          ],
+    bobinas: nomes.map((n, i) => ({
+      id: 'ab'[i]!,
+      nome: n,
+      resistencia: supostas ? cada : i === 0 ? primeira : segunda!,
+    })),
     origem: { ...daPessoa, fonte: `${c.nome}. ${daPessoa.fonte}${supostas ? '. Bobinas supostas iguais' : ''}` },
+    modelo: c.nome,
     ...(c.marca && { marca: c.marca }),
-    ...(c.formato === 'p90' && { formato: 'p90' as const }),
     ...(c.condutores && { condutores: c.condutores }),
+    ...(c.internas && { internas: c.internas }),
+    ...marcasDoFormato(c.formato),
     ...(c.polaridadeInvertida && { polaridadeInvertida: true }),
     ...(c.indutancia !== undefined && { indutancia: { valor: c.indutancia, origem: daPessoa } }),
     ...(c.capacitancia !== undefined && { capacitancia: { valor: c.capacitancia, origem: daPessoa } }),

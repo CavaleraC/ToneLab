@@ -31,6 +31,8 @@ interface Loja {
   /** Chave e giro são operação, não edição: ficam fora do desfazer. */
   posicionar: (chave: string, posicao: number) => void
   girar: (pot: string, giro: number) => void
+  /** Põe a chave e os volumes como pede uma linha da barra de baixo. */
+  aplicar: (linha: Projeto['estado']) => void
 }
 
 let ultimoGrupo: string | undefined
@@ -119,6 +121,13 @@ export const useLoja = create<Loja>((set) => ({
       projeto: {
         ...p,
         estado: { ...p.estado, giros: { ...p.estado.giros, [pot]: Math.min(1, Math.max(0, giro)) } },
+      },
+    })),
+  aplicar: ({ chaves, giros }) =>
+    set(({ projeto: p }) => ({
+      projeto: {
+        ...p,
+        estado: { chaves: { ...p.estado.chaves, ...chaves }, giros: { ...p.estado.giros, ...giros } },
       },
     })),
 }))

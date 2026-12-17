@@ -1,5 +1,5 @@
 import { seletorDe, testar } from '../motor/testar.ts'
-import type { Peca, ResultadoTeste, Seletor } from '../motor/tipos.ts'
+import type { Peca, Potenciometro, ResultadoTeste, Seletor } from '../motor/tipos.ts'
 import { circuitoDe, estadoValido, type Projeto } from './esquema.ts'
 import { contarAtivas } from './textos.ts'
 
@@ -15,6 +15,38 @@ export function chavePrincipal(p: Pick<Projeto, 'pecas'>): Seletor | undefined {
   return peca && seletorDe(peca)
 }
 
+/** O que a barra de baixo compara: as posições da chave ou, sem chave, os volumes. */
+export interface Comando {
+  /** A quem o objetivo pertence: o id da chave, ou um nome que nenhuma peça pode ter. */
+  id: string
+  linhas: { rotulo: string; chaves: Record<string, number>; giros: Record<string, number> }[]
+  /** Quem muda as linhas. Sem chave e sem dois volumes, há uma linha só e nada a mudar. */
+  por: 'chave' | 'volumes' | 'nada'
+}
+
+export function comandoDe(p: Pick<Projeto, 'pecas'>): Comando {
+  const chave = chavePrincipal(p)
+  if (chave) {
+    return {
+      id: chave.id,
+      por: 'chave',
+      linhas: chave.posicoes.map((_, i) => ({ rotulo: `${i + 1}`, chaves: { [chave.id]: i + 1 }, giros: {} })),
+    }
+  }
+  const volumes = p.pecas.filter((x): x is Potenciometro => x.tipo === 'potenciometro' && x.funcao === 'volume')
+  if (volumes.length < 2) return { id: ':unica', por: 'nada', linhas: [{ rotulo: '', chaves: {}, giros: {} }] }
+  const abertos = (quais: Potenciometro[]) => Object.fromEntries(volumes.map((v) => [v.id, quais.includes(v) ? 1 : 0]))
+  return {
+    // Com os ids: se um volume entra ou sai, as linhas mudam e o objetivo antigo deixa de valer.
+    id: `:volumes ${volumes.map((v) => v.id).join(' ')}`,
+    por: 'volumes',
+    linhas: [
+      { rotulo: volumes.length === 2 ? 'Os dois volumes' : 'Todos os volumes', chaves: {}, giros: abertos(volumes) },
+      ...volumes.map((v) => ({ rotulo: `Só ${v.nome}`, chaves: {}, giros: abertos([v]) })),
+    ],
+  }
+}
+
 export interface LinhaPosicao {
   numero: number
   resultado: ResultadoTeste
@@ -22,9 +54,9 @@ export interface LinhaPosicao {
   faltas: string[] | null
 }
 
-/** Testa cada posição com volume e tone no 10. Botões `outro` ficam onde estão. */
+/** Testa cada linha do comando com volume e tone no 10, salvo os volumes que a linha fecha. Botões `outro` ficam onde estão. */
 export function testarPosicoes(p: Projeto): LinhaPosicao[] {
-  const principal = chavePrincipal(p)
+  const comando = comandoDe(p)
   const circuito = circuitoDe(p)
   const { chaves: outras, giros: todos } = estadoValido(p)
   const giros = Object.fromEntries(
@@ -33,10 +65,10 @@ export function testarPosicoes(p: Projeto): LinhaPosicao[] {
     ),
   )
   // O objetivo descreve a guitarra com os push-pulls abaixados e os mini toggles na posição 1.
-  const puxado = p.pecas.some((x) => ehAuxiliar(x) && x.id !== principal?.id && (outras[x.id] ?? 1) !== 1)
-  return Array.from({ length: principal?.posicoes.length ?? 1 }, (_, i) => {
-    const resultado = testar(circuito, { chaves: principal ? { ...outras, [principal.id]: i + 1 } : {}, giros })
-    const desejado = principal && !puxado && p.objetivo?.chave === principal.id ? p.objetivo.linhas[i] : undefined
+  const puxado = p.pecas.some((x) => ehAuxiliar(x) && x.id !== comando.id && (outras[x.id] ?? 1) !== 1)
+  return comando.linhas.map((l, i) => {
+    const resultado = testar(circuito, { chaves: { ...outras, ...l.chaves }, giros: { ...giros, ...l.giros } })
+    const desejado = !puxado && p.objetivo?.chave === comando.id ? p.objetivo.linhas[i] : undefined
     return { numero: i + 1, resultado, faltas: desejado ? comparar(p, resultado, desejado) : null }
   })
 }

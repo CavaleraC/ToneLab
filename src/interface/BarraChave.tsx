@@ -1,3 +1,4 @@
+import type { ResultadoTeste } from '../motor/tipos.ts'
 import { useLoja } from '../projeto/loja.ts'
 import { ehAuxiliar, ehPushPull } from '../projeto/objetivo.ts'
 import { descreverAtivas, formatarOhms } from '../projeto/textos.ts'
@@ -5,24 +6,40 @@ import { DialogoObjetivo } from './DialogoObjetivo.tsx'
 import { Giro } from './Giro.tsx'
 import { useTeste } from './teste.tsx'
 
-/** Resultado de cada posição. Clicar em uma muda a chave; a alavanca fica na peça. */
+/** Resultado de cada posição. Clicar em uma muda a chave ou, sem chave, os volumes. */
 export function BarraChave() {
-  const { linhas, principal } = useTeste()
+  const { linhas, comando } = useTeste()
   const pecas = useLoja((s) => s.projeto.pecas)
-  const atual = useLoja((s) => (principal ? (s.projeto.estado.chaves[principal.id] ?? 1) : 1))
-  const posicionar = useLoja((s) => s.posicionar)
-  const total = principal?.posicoes.length ?? 1
-  const auxiliares = pecas.filter((p) => ehAuxiliar(p) && p.id !== principal?.id)
+  // Volumes em posição intermediária não são nenhuma das linhas: nada fica marcado.
+  const atual = useLoja(
+    ({ projeto: { estado } }) =>
+      1 +
+      comando.linhas.findIndex(
+        (l) =>
+          Object.entries(l.chaves).every(([id, n]) => (estado.chaves[id] ?? 1) === n) &&
+          Object.entries(l.giros).every(([id, g]) => (estado.giros[id] ?? 1) === g),
+      ),
+  )
+  const aplicar = useLoja((s) => s.aplicar)
+  const total = comando.linhas.length
+  const porChave = comando.por === 'chave'
+  const auxiliares = pecas.filter((p) => ehAuxiliar(p) && p.id !== comando.id)
   const temPushPull = auxiliares.some(ehPushPull)
   const minis = auxiliares.filter((p) => !ehPushPull(p))
+  // Série é o comum: só aparece nos captadores que ficam em paralelo em alguma posição.
+  const emParalelo = new Set(
+    linhas.flatMap((l) => Object.keys(l.resultado.unioes).filter((id) => l.resultado.unioes[id] === 'paralelo')),
+  )
+  const soOsQueMudam = (unioes: ResultadoTeste['unioes']) =>
+    Object.fromEntries(Object.entries(unioes).filter(([id]) => emParalelo.has(id)))
   const pots = pecas.filter((p) => p.tipo === 'potenciometro')
 
   return (
     <footer className="flex min-h-40 border-t border-baquelite/20 bg-camada">
-      <section aria-label="Posições da chave" className="min-w-0 flex-1 px-4 pt-3 pb-3">
+      <section aria-label={porChave ? 'Posições da chave' : 'Resultado'} className="min-w-0 flex-1 px-4 pt-3 pb-3">
         <div
           role="radiogroup"
-          aria-label={principal ? `Posição de ${principal.nome}` : 'Resultado'}
+          aria-label={porChave ? 'Posição da chave' : 'Resultado'}
           className="grid"
           style={{ gridTemplateColumns: `repeat(${total}, minmax(0, 1fr))` }}
         >
@@ -31,33 +48,36 @@ export function BarraChave() {
               key={l.numero}
               className="m-0.5 flex min-w-0 flex-col items-center gap-0.5 rounded-md px-1.5 py-1.5 text-center has-checked:bg-escudo has-focus-visible:outline-2 has-focus-visible:outline-baquelite"
             >
-              {principal && (
+              {total > 1 && (
                 <input
                   type="radio"
                   name="posicao"
                   className="sr-only"
                   checked={atual === l.numero}
-                  onChange={() => posicionar(principal.id, l.numero)}
+                  onChange={() => aplicar(comando.linhas[l.numero - 1]!)}
                 />
               )}
+              {comando.por === 'volumes' && <strong className="text-[13px] leading-tight">{comando.linhas[l.numero - 1]?.rotulo}</strong>}
               <span className="text-sm">
-                {principal && <strong className="mr-1.5 text-base">{l.numero}</strong>}
+                {porChave && <strong className="mr-1.5 text-base">{l.numero}</strong>}
                 {formatarOhms(l.resultado.leitura)}
               </span>
               <span className="text-[13px] leading-tight text-balance">
-                {descreverAtivas(pecas, l.resultado.bobinas)}
+                {descreverAtivas(pecas, l.resultado.bobinas, soOsQueMudam(l.resultado.unioes))}
               </span>
               {l.faltas && <Objetivo faltas={l.faltas} />}
             </label>
           ))}
         </div>
         {linhas.length === 0 && <p className="text-sm">O resultado de cada posição aparece aqui quando houver um jack e fios ligados.</p>}
-        {principal && linhas.length > 0 && (
+        {linhas.length > 0 && (
           <div className="flex items-center justify-between gap-4 pt-1 text-[13px]">
-            <span className="opacity-75">Teste com volume e tone no 10. Teclas 1 a {total} mudam a posição.
+            <span className="opacity-75">
+              {comando.por === 'volumes' ? 'Cada volume no 10 ou no zero, com o tone no 10.' : 'Teste com volume e tone no 10.'}
+              {total > 1 && ` Teclas 1 a ${total} mudam ${porChave ? 'a posição' : 'os volumes'}.`}
               {temPushPull && ' Os push-pulls valem como estão; o objetivo é com eles abaixados.'}
               {minis.length > 0 && ' O mini toggle vale como está; o objetivo é com ele na posição 1.'}</span>
-            <DialogoObjetivo chave={principal} />
+            <DialogoObjetivo comando={comando} />
           </div>
         )}
       </section>

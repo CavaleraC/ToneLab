@@ -1,4 +1,4 @@
-import type { BobinaTestada, Peca } from '../motor/tipos.ts'
+import type { BobinaTestada, Captador, Peca, ResultadoTeste, Uniao } from '../motor/tipos.ts'
 import type { Projeto } from './esquema.ts'
 
 const decimal = (n: number) => n.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
@@ -15,6 +15,12 @@ export const formatarCapacitancia = (f: number) => (f < 1e-9 ? `${curto(f * 1e12
 export const formatarResistencia = (ohms: number) =>
   ohms < 1000 ? `${curto(ohms)} Ω` : ohms < 1e6 ? `${curto(ohms / 1000)} kΩ` : `${curto(ohms / 1e6)} MΩ`
 
+/** O que o multímetro lê no captador inteiro, com as bobinas em série ou já em paralelo por dentro. */
+export const resistenciaTotal = (c: Pick<Captador, 'bobinas' | 'internas'>): number =>
+  c.internas === 'paralelo'
+    ? 1 / c.bobinas.reduce((s, b) => s + 1 / b.resistencia, 0)
+    : c.bobinas.reduce((s, b) => s + b.resistencia, 0)
+
 /** Bobinas ativas por captador, na ordem das peças. */
 export function contarAtivas(bobinas: BobinaTestada[]): Map<string, number> {
   const n = new Map<string, number>()
@@ -22,11 +28,19 @@ export function contarAtivas(bobinas: BobinaTestada[]): Map<string, number> {
   return n
 }
 
-export function descreverAtivas(pecas: Peca[], bobinas: BobinaTestada[]): string {
+export const UNIOES: Record<Uniao, string> = { serie: 'série', paralelo: 'paralelo' }
+
+/** A união das bobinas, se a ligação puder mudá-la. Com 2 fios, ela é fixa por dentro. */
+export const uniaoDe = (p: Peca | undefined, unioes: ResultadoTeste['unioes']): Uniao | undefined =>
+  p?.tipo === 'captador' && p.condutores !== 2 ? unioes[p.id] : undefined
+
+/** Com `unioes`, diz também se as bobinas estão em série ou em paralelo. */
+export function descreverAtivas(pecas: Peca[], bobinas: BobinaTestada[], unioes: ResultadoTeste['unioes'] = {}): string {
   const partes = [...contarAtivas(bobinas)].map(([id, n]) => {
     const c = pecas.find((p) => p.id === id)
     const total = c?.tipo === 'captador' ? c.bobinas.length : n
-    return `${c?.nome ?? id}${n < total ? ' (uma bobina)' : ''}`
+    const uniao = uniaoDe(c, unioes)
+    return `${c?.nome ?? id}${n < total ? ' (uma bobina)' : uniao ? ` (${UNIOES[uniao]})` : ''}`
   })
   return partes.join(' + ') || 'Nenhuma bobina'
 }

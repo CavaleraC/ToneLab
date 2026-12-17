@@ -14,10 +14,11 @@ import { ProvedorDeTeste } from './interface/teste.tsx'
 import { Topo } from './interface/Topo.tsx'
 import { abrirArquivo, baixar, salvarArquivo } from './projeto/arquivo.ts'
 import { excluir } from './interface/avisar.ts'
+import { acompanhar, comoNoPainel } from './interface/painel.ts'
 import { adicionarPeca, pecaDoTerminal } from './projeto/editar.ts'
 import { ErroDeArquivo, type Projeto } from './projeto/esquema.ts'
 import { useLoja } from './projeto/loja.ts'
-import { chavePrincipal } from './projeto/objetivo.ts'
+import { comandoDe } from './projeto/objetivo.ts'
 
 type Problema = { motivo: string; copia: string } | null
 
@@ -32,7 +33,7 @@ export function App({ problema }: { problema: Problema }) {
   )
 }
 
-const { editar, carregar, desfazer, refazer, marcarSalvo, posicionar } = useLoja.getState()
+const { editar, carregar, desfazer, refazer, marcarSalvo, aplicar } = useLoja.getState()
 
 async function salvar() {
   // Um número ainda em digitação só vai para o projeto ao sair do campo.
@@ -59,6 +60,7 @@ function Tela({ problema }: { problema: Problema }) {
   const { fitView, screenToFlowPosition, setNodes } = useReactFlow()
   const edicao = useEdicao((s) => s.edicao)
   const pecasMedidas = useNodesInitialized()
+  const documento = useLoja((s) => s.documento)
   const jaEnquadrou = useRef(false)
 
   useEffect(() => {
@@ -70,6 +72,8 @@ function Tela({ problema }: { problema: Problema }) {
       action: { label: 'Baixar cópia', onClick: () => baixar(problema.copia, 'tonelab-com-defeito.json') },
     })
   }, [problema])
+
+  useEffect(() => acompanhar(useLoja.getState().projeto), [documento])
 
   const verTudo = useCallback(
     // Espera a bancada receber e medir as peças novas.
@@ -113,8 +117,9 @@ function Tela({ problema }: { problema: Problema }) {
   }, [verTudo])
 
   const adicionar = (chave: string, centro?: { x: number; y: number }) => {
-    const item = acharItem(chave)
-    if (!item) return
+    const achado = acharItem(chave)
+    if (!achado) return
+    const item = { ...achado, criar: (id: string, nome: string) => comoNoPainel(achado.criar(id, nome)) }
     const { projeto } = useLoja.getState()
     const { w, h } = medidas(item.criar('x', ''))
     const posicao = centro ? { x: centro.x - w / 2, y: centro.y - h / 2 } : lugarLivre(projeto, item.criar('x', ''))
@@ -169,8 +174,8 @@ function Tela({ problema }: { problema: Problema }) {
       } else if (!ctrl && !e.altKey && !e.repeat && tecla === 'o') {
         useOhmimetro.getState().alternar()
       } else if (!ctrl && !e.altKey && /^[1-9]$/.test(e.key)) {
-        const chave = chavePrincipal(useLoja.getState().projeto)
-        if (chave && Number(e.key) <= chave.posicoes.length) posicionar(chave.id, Number(e.key))
+        const linha = comandoDe(useLoja.getState().projeto).linhas[Number(e.key) - 1]
+        if (linha) aplicar(linha)
       }
     }
     addEventListener('keydown', aoTeclar)

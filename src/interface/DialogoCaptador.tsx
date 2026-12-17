@@ -1,8 +1,17 @@
 import { Dialog } from '@base-ui/react/dialog'
 import { useId, useState, type FormEvent, type ReactNode } from 'react'
 import { CORES_POR_MARCA } from '../catalogo/pecas.ts'
-import { FONTES, FORMATOS, type CaptadorProprio, type Fonte } from '../projeto/cadastro.ts'
+import { FONTES, type CaptadorProprio, type Fonte } from '../projeto/cadastro.ts'
 import { CORES_DE_FIO, type CorDeFio } from '../projeto/esquema.ts'
+import {
+  FORMATOS,
+  instrumentoDoFormato,
+  INSTRUMENTOS,
+  nomesDasBobinas,
+  temDuasBobinas,
+  TODOS_OS_FORMATOS,
+  type Instrumento,
+} from '../projeto/formatos.ts'
 import { lerNumero } from '../projeto/textos.ts'
 
 interface Props {
@@ -46,7 +55,8 @@ function Formulario({ inicial, aoGuardar }: { inicial: CaptadorProprio; aoGuarda
   const [nome, setNome] = useState(inicial.nome)
   const [marca, setMarca] = useState(inicial.marca ?? '')
   const [formato, setFormato] = useState(inicial.formato)
-  const [doisFios, setDoisFios] = useState(inicial.condutores === 2)
+  const [marcouDoisFios, setDoisFios] = useState(inicial.condutores === 2)
+  const [paralelo, setParalelo] = useState(inicial.internas === 'paralelo')
   const [porBobina, setPorBobina] = useState(inicial.resistencias.length === 2)
   const [r1, setR1] = useState(escrever(inicial.resistencias[0], 1e-3))
   const [r2, setR2] = useState(escrever(inicial.resistencias[1], 1e-3))
@@ -58,9 +68,15 @@ function Formulario({ inicial, aoGuardar }: { inicial: CaptadorProprio; aoGuarda
   const [observacao, setObservacao] = useState(inicial.observacao ?? '')
   const [tentou, setTentou] = useState(false)
 
-  const humbucker = formato === 'humbucker'
-  const duas = humbucker && porBobina
-  const pinos: [string, string][] = !humbucker
+  const precision = formato === 'precision'
+  const bobinas = temDuasBobinas(formato)
+  // As metades do Precision saem juntas, em dois fios: só o total se mede.
+  const escolheFios = bobinas && !precision
+  const doisFios = precision || (escolheFios && marcouDoisFios)
+  const emParalelo = escolheFios && doisFios && paralelo
+  const duas = escolheFios && porBobina
+  const [primeira, segunda] = nomesDasBobinas(formato)
+  const pinos: [string, string][] = !bobinas
     ? [['a.mais', '+'], ['a.menos', '−']]
     : doisFios
       ? [['a.mais', '+'], ['b.menos', '−']]
@@ -93,7 +109,8 @@ function Formulario({ inicial, aoGuardar }: { inicial: CaptadorProprio; aoGuarda
       fonte,
       ...(fonte === 'copia' && inicial.copiadoDe && { copiadoDe: inicial.copiadoDe }),
       ...(marca.trim() && { marca: marca.trim() }),
-      ...(humbucker && doisFios && { condutores: 2 as const }),
+      ...(escolheFios && doisFios && { condutores: 2 as const }),
+      ...(emParalelo && { internas: 'paralelo' as const }),
       ...(invertida && { polaridadeInvertida: true }),
       ...(valores.l != null && { indutancia: valores.l }),
       ...(valores.c != null && { capacitancia: valores.c }),
@@ -115,25 +132,38 @@ function Formulario({ inicial, aoGuardar }: { inicial: CaptadorProprio; aoGuarda
 
       <fieldset>
         <legend className="pb-1 font-semibold">Formato</legend>
-        <div className="flex gap-4">
-          {(['humbucker', 'single', 'p90'] as const).map((f) => (
-            <label key={f} className="flex items-center gap-1.5">
-              <input type="radio" name="formato" className="accent-baquelite" checked={formato === f} onChange={() => setFormato(f)} />
-              {FORMATOS[f]}
-            </label>
-          ))}
-        </div>
-        {humbucker && (
+        {(Object.keys(INSTRUMENTOS) as Instrumento[]).map((i) => (
+          <div key={i} className="flex gap-4 py-0.5">
+            <span className="w-16 opacity-80">{INSTRUMENTOS[i].nome}</span>
+            {TODOS_OS_FORMATOS.filter((f) => instrumentoDoFormato(f) === i).map((f) => (
+              <label key={f} className="flex items-center gap-1.5">
+                <input type="radio" name="formato" className="accent-baquelite" checked={formato === f} onChange={() => setFormato(f)} />
+                {FORMATOS[f]}
+              </label>
+            ))}
+          </div>
+        ))}
+        {precision && <p className="mt-2">As duas metades já vêm em série, com dois fios e sem shield.</p>}
+        {escolheFios && (
           <label className="mt-2 flex items-start gap-2">
             <input type="checkbox" className="mt-0.5 accent-baquelite" checked={doisFios} onChange={(e) => setDoisFios(e.target.checked)} />
             Tem só + e −, além do shield. As bobinas já vêm ligadas por dentro, e não dá para fazer split.
+          </label>
+        )}
+        {escolheFios && doisFios && (
+          <label className="mt-2 flex items-center gap-2">
+            Por dentro, as bobinas estão em
+            <select className="campo w-auto!" value={paralelo ? 'paralelo' : 'serie'} onChange={(e) => setParalelo(e.target.value === 'paralelo')}>
+              <option value="serie">série</option>
+              <option value="paralelo">paralelo</option>
+            </select>
           </label>
         )}
       </fieldset>
 
       <fieldset>
         <legend className="pb-1 font-semibold">Resistência</legend>
-        {humbucker && (
+        {escolheFios && (
           <label className="mb-2 flex items-center gap-2">
             <input type="checkbox" className="accent-baquelite" checked={porBobina} onChange={(e) => setPorBobina(e.target.checked)} />
             Sei o valor de cada bobina
@@ -141,14 +171,14 @@ function Formulario({ inicial, aoGuardar }: { inicial: CaptadorProprio; aoGuarda
         )}
         <div className="grid grid-cols-2 items-start gap-3">
           <Campo
-            rotulo={duas ? 'North Coil (kΩ)' : humbucker ? 'Total, em série (kΩ)' : 'Total (kΩ)'}
+            rotulo={duas ? `${primeira} (kΩ)` : bobinas ? `Total, em ${emParalelo ? 'paralelo' : 'série'} (kΩ)` : 'Total (kΩ)'}
             erro={erro('r1')}
-            nota={humbucker && !duas ? 'Cada bobina fica com a metade.' : undefined}
+            nota={bobinas && !duas ? `Cada bobina fica com ${emParalelo ? 'o dobro' : 'a metade'}.` : undefined}
           >
             {(p) => <input {...p} name="r1" inputMode="decimal" value={r1} onChange={(e) => setR1(e.target.value)} />}
           </Campo>
           {duas && (
-            <Campo rotulo="South Coil (kΩ)" erro={erro('r2')}>
+            <Campo rotulo={`${segunda} (kΩ)`} erro={erro('r2')}>
               {(p) => <input {...p} name="r2" inputMode="decimal" value={r2} onChange={(e) => setR2(e.target.value)} />}
             </Campo>
           )}
@@ -206,8 +236,8 @@ function Formulario({ inicial, aoGuardar }: { inicial: CaptadorProprio; aoGuarda
             </Campo>
           ))}
         </div>
-        {humbucker && <p className="pt-1 text-xs opacity-80">O shield é a malha do cabo, sem cor. Ele já vem na peça.</p>}
-        {humbucker && !doisFios && (
+        {escolheFios && <p className="pt-1 text-xs opacity-80">O shield é a malha do cabo, sem cor. Ele já vem na peça.</p>}
+        {formato === 'humbucker' && !doisFios && (
           <div className="mt-2 flex flex-wrap items-center gap-2">
             {CORES_POR_MARCA.map((m) => (
               <button key={m.marca} type="button" className="botao" title={`${m.selo}: ${m.fonte}`} onClick={() => setCores(m.cores)}>

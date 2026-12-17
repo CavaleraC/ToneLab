@@ -7,9 +7,13 @@ import { juntarPushPull, ligar, mudarPushPull, pintarFio, podeLigar, remover, tr
 import { pushPull } from '../modelos/chaves.ts'
 import { CORES_DE_CAPACITOR, CORES_DE_FIO } from '../projeto/esquema.ts'
 import { useLoja } from '../projeto/loja.ts'
-import { lerNumero, nomeDoTerminal } from '../projeto/textos.ts'
+import { comCordas, cordasDe, cordasPossiveis } from '../projeto/formatos.ts'
+import { lerNumero, nomeDoTerminal, resistenciaTotal, uniaoDe, UNIOES } from '../projeto/textos.ts'
 import type { Selecao } from './Bancada.tsx'
 import { CAPACITOR, corDoCapacitor, TINTA } from './cores.ts'
+import { identificar } from './identificar.ts'
+import { Opcoes } from './Opcoes.tsx'
+import { useTeste } from './teste.tsx'
 
 const seu: Origem = { selo: 'Seu', fonte: 'Digitado por você' }
 
@@ -75,9 +79,15 @@ function PropriedadesDaPeca({ peca }: { peca: Peca }) {
   const editar = useLoja((s) => s.editar)
   const trocar = (nova: Peca, grupo?: string) => editar((p) => trocarPeca(p, nova), grupo)
 
+  const { tipo, variacao } = identificar(peca)
+
   return (
     <>
-      <Campo rotulo="Nome">
+      <header>
+        <h2 className="text-base leading-tight font-semibold">{tipo}</h2>
+        <p className="pt-0.5">{variacao}</p>
+      </header>
+      <Campo rotulo="Nome na bancada">
         {(id) => (
           <input
             id={id}
@@ -90,16 +100,27 @@ function PropriedadesDaPeca({ peca }: { peca: Peca }) {
 
       {peca.tipo === 'captador' && (
         <CampoNumero
-          rotulo={peca.bobinas.length > 1 ? 'Resistência total, bobinas em série (kΩ)' : 'Resistência (kΩ)'}
-          valor={peca.bobinas.reduce((s, b) => s + b.resistencia, 0) / 1000}
+          rotulo={peca.bobinas.length > 1 ? `Resistência total, bobinas em ${peca.internas ?? 'série'} (kΩ)` : 'Resistência (kΩ)'}
+          valor={resistenciaTotal(peca) / 1000}
           aoMudar={(n) =>
             trocar({
               ...peca,
-              bobinas: peca.bobinas.map((b) => ({ ...b, resistencia: (n * 1000) / peca.bobinas.length })),
+              bobinas: peca.bobinas.map((b) => ({
+                ...b,
+                resistencia: peca.internas ? n * 1000 * peca.bobinas.length : (n * 1000) / peca.bobinas.length,
+              })),
               origem: peca.bobinas.length > 1 ? { ...seu, fonte: `${seu.fonte}. Bobinas supostas iguais` } : seu,
             })
           }
           origem={peca.origem}
+        />
+      )}
+      {(peca.tipo === 'captador' || peca.tipo === 'ponto') && cordasPossiveis(peca).length > 0 && (
+        <Opcoes
+          titulo="Cordas"
+          opcoes={cordasPossiveis(peca).map((n) => [n, String(n)])}
+          valor={cordasDe(peca)}
+          aoMudar={(n) => trocar(comCordas(peca, n))}
         />
       )}
       {peca.tipo === 'captador' && <DadosDoCaptador peca={peca} />}
@@ -313,10 +334,12 @@ function JuntarAoPotenciometro({ chave }: { chave: Chave }) {
 
 /** O que não foi informado aparece assim, nunca com um valor suposto. */
 function DadosDoCaptador({ peca }: { peca: Captador }) {
+  const uniao = uniaoDe(peca, useTeste().resultado?.unioes ?? {})
   const editar = useLoja((s) => s.editar)
   const numero = (v: Valor | undefined, fator: number, unidade: string) =>
     v ? `${(v.valor * fator).toLocaleString('pt-BR', { maximumFractionDigits: 2 })} ${unidade}` : 'não informado'
   const linhas: [string, string, string?][] = [
+    ...(uniao ? [['Bobinas agora', `em ${UNIOES[uniao]}`] as [string, string]] : []),
     ['Marca', peca.marca ?? 'não informado'],
     ['Indutância', numero(peca.indutancia, 1, 'H'), peca.indutancia && `${peca.indutancia.origem.selo}: ${peca.indutancia.origem.fonte}`],
     ['Capacitância', numero(peca.capacitancia, 1e12, 'pF'), peca.capacitancia && `${peca.capacitancia.origem.selo}: ${peca.capacitancia.origem.fonte}`],
@@ -334,7 +357,7 @@ function DadosDoCaptador({ peca }: { peca: Captador }) {
           </div>
         ))}
       </dl>
-      {peca.condutores === 2 && <p>Só 2 fios: as bobinas estão em série por dentro e não dá para fazer split.</p>}
+      {peca.condutores === 2 && <p>Só 2 fios: as bobinas estão em {peca.internas ?? 'série'} por dentro e não dá para fazer split.</p>}
       {peca.observacao && <p>{peca.observacao}</p>}
       <label className="flex items-start gap-2">
         <input

@@ -139,6 +139,23 @@ Os modelos Strat, Tele e HSS usam o Alnico Pro II Strat em todas as posições d
 
 Para a fase 6: [Mogami 2524](https://mogamicable.com/category/products/W2524.php), 130 pF/m, e [Canare GS-6](https://canare.co.jp/en/products/cables/index.php?tid=4_016), 160 pF/m. Por resumo de busca; conferir nas páginas.
 
+## Baixo (fase 4.5a)
+
+| Captador | Valor | Fonte e selo |
+|---|---|---|
+| Fender Pure Vintage '63 P | 12,0 kΩ; 7,0 H | Fender, por resumo de busca. Aproximado |
+| Fender Pure Vintage '74 J, ponte e braço | 8,3 e 7,8 kΩ; 3,7 e 3,2 H | Fender, por resumo de busca. Aproximado |
+| Seymour Duncan SPB-1, 2, 3 e 4 | 11,0; 22,9; 11,5 e 13,0 kΩ | [Seymour Duncan](https://www.seymourduncan.com/?p=68667). Fabricante |
+| Seymour Duncan SJB-1, ponte e braço | 9,5 e 9,2 kΩ | Lojas, por resumo de busca. Aproximado |
+| Seymour Duncan SMB-4A e SMB-4D | 4,18 e 2,6 kΩ por bobina | Lojas, por resumo de busca. Aproximado. Outras lojas dão 1,9 e 1,3 kΩ, compatível com as bobinas em paralelo |
+| EMG 35HZ | 8 kΩ; 2,65 H | Lojas, por resumo de busca. Aproximado |
+| Sadowsky soapbar, ponte e braço | 6,9 e 6,1 kΩ | Sadowsky, por resumo de busca. Aproximado |
+| Potenciômetros e capacitor | 250 kΩ e 47 nF | Kits de Jazz Bass da StewMac e da Thomann, por resumo de busca. Aproximado |
+
+Suposições: soapbars do catálogo com dois fios e bobinas em série por dentro; metades do Precision iguais. Aguilar não publica resistência nas páginas lidas. As páginas do SJB-1 e do SMB-4 vieram sem especificações na leitura automática (17/12/2026).
+
+Os desenhos são próprios, sem medida de fabricante. A divisão das cordas no Precision de 5 (3 graves e 2 agudas) é escolha do desenho.
+
 ## Lacunas
 
 | Item | Situação |

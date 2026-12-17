@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { seletorDe, validarPecasEFios } from '../motor/testar.ts'
 import { ErroDeCircuito, type Circuito, type Peca } from '../motor/tipos.ts'
+import { instrumentoDe } from './formatos.ts'
 
 export const CORES_DE_FIO = ['vermelho', 'preto', 'branco', 'verde', 'azul', 'amarelo', 'cinza'] as const
 export type CorDeFio = (typeof CORES_DE_FIO)[number]
@@ -17,14 +18,19 @@ const base = { id: z.string().regex(/^[a-z0-9-]+$/), nome: z.string() }
 const positivo = z.number().min(1e-18).max(1e12)
 
 const valor = z.object({ valor: positivo, origem })
+const cordas = z.number().int().min(4).max(8)
 const captador = z.object({
   tipo: z.literal('captador'),
   ...base,
   bobinas: z.array(z.object({ ...base, resistencia: positivo })).min(1),
   origem,
   marca: z.string().optional(),
-  formato: z.literal('p90').optional(),
+  modelo: z.string().optional(),
+  formato: z.enum(['p90', 'precision', 'jazz', 'musicman', 'soapbar']).optional(),
+  cordas: cordas.optional(),
   condutores: z.literal(2).optional(),
+  internas: z.literal('paralelo').optional(),
+  semShield: z.literal(true).optional(),
   polaridadeInvertida: z.boolean().optional(),
   indutancia: valor.optional(),
   capacitancia: valor.optional(),
@@ -70,7 +76,7 @@ const peca: z.ZodType<Peca> = z.discriminatedUnion('tipo', [
   }),
   z.object({ tipo: z.literal('resistor'), ...base, resistencia: positivo, origem }),
   z.object({ tipo: z.literal('jack'), ...base }),
-  z.object({ tipo: z.literal('ponto'), ...base, aterramento: z.boolean().optional(), formato: z.literal('ponte').optional() }),
+  z.object({ tipo: z.literal('ponto'), ...base, aterramento: z.boolean().optional(), formato: z.literal('ponte').optional(), cordas: cordas.optional() }),
 ])
 
 const fio = z.object({ id: z.string(), de: z.string(), para: z.string(), cor: z.enum(CORES_DE_FIO) })
@@ -154,8 +160,14 @@ export function lerProjeto(texto: string): Projeto {
       i.code === 'custom' ? `Projeto inválido: ${i.message}` : `Projeto inválido no campo "${i.path.join('.')}".`,
     )
   }
-  return { ...r.data, pecas: r.data.pecas.map(renomearBobinas), estado: estadoValido(r.data) }
+  return { ...r.data, pecas: cordasDaPonte(r.data.pecas.map(renomearBobinas)), estado: estadoValido(r.data) }
 }
+
+/** Projetos antigos não dizem quantas cordas a ponte tem: com captador de baixo, são 4. */
+const cordasDaPonte = (pecas: Peca[]): Peca[] =>
+  instrumentoDe({ pecas }) === 'baixo'
+    ? pecas.map((x) => (x.tipo === 'ponto' && x.formato === 'ponte' && x.cordas === undefined ? { ...x, cordas: 4 } : x))
+    : pecas
 
 /** Projetos antigos chamavam as bobinas do humbucker de 1 e 2. */
 function renomearBobinas(p: Peca): Peca {

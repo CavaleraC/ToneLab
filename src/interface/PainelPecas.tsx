@@ -3,7 +3,7 @@ import { Popover } from '@base-ui/react/popover'
 import { useState, type DragEvent } from 'react'
 import {
   ehCaptador,
-  FAMILIAS,
+  familiasDe,
   GRUPOS,
   itemProprio,
   itensDa,
@@ -11,11 +11,14 @@ import {
   type ItemCatalogo,
 } from '../catalogo/pecas.ts'
 import { useCadastro } from '../projeto/cadastro.ts'
+import { INSTRUMENTOS, type Instrumento } from '../projeto/formatos.ts'
 import { useLoja } from '../projeto/loja.ts'
 import { TIPO_ARRASTE } from './Bancada.tsx'
 import { cadastrar, duplicar, duplicarDoCatalogo, editarCaptador, excluir } from './cadastrar.ts'
 import { Miniatura } from './Desenho.tsx'
 import { itemDeMenu, popupDeMenu } from './estilos.ts'
+import { Opcoes } from './Opcoes.tsx'
+import { cordasDoPainel, escolherCordas, escolherInstrumento, usePainel } from './painel.ts'
 
 interface Props {
   aoAdicionar: (chave: string) => void
@@ -38,13 +41,15 @@ const quadro =
 
 /** Um desenho por família. Quem tem mais de um modelo abre a escolha ao lado. */
 export function PainelPecas({ aoAdicionar }: Props) {
+  const instrumento = usePainel((s) => s.instrumento)
   return (
     <aside aria-label="Peças" className="overflow-y-auto border-r border-baquelite/20 bg-camada px-2 py-2.5">
+      <EscolhaDoInstrumento />
       {GRUPOS.map((g) => (
         <section key={g} className="pb-2">
           <h2 className="px-1 pb-1 text-sm font-semibold">{g}</h2>
           <ul className="grid grid-cols-2 gap-1">
-            {FAMILIAS.filter((f) => f.grupo === g).map((f) => (
+            {familiasDe(g, instrumento).map((f) => (
               <li key={f.id}>
                 {ehCaptador(f) || itensDa(f).length > 1 ? (
                   <Escolha familia={f} aoAdicionar={aoAdicionar} />
@@ -58,6 +63,28 @@ export function PainelPecas({ aoAdicionar }: Props) {
       ))}
       <p className="px-1 text-[13px] opacity-80">Clique para pôr na bancada ou arraste até o lugar.</p>
     </aside>
+  )
+}
+
+/** O instrumento filtra os captadores. Nada aqui mexe nas peças da bancada. */
+function EscolhaDoInstrumento() {
+  const instrumento = usePainel((s) => s.instrumento)
+  const cordas = usePainel(cordasDoPainel)
+  return (
+    <div className="space-y-2 px-1 pb-3 text-sm">
+      <Opcoes
+        titulo="Instrumento"
+        opcoes={(Object.keys(INSTRUMENTOS) as Instrumento[]).map((i) => [i, INSTRUMENTOS[i].nome])}
+        valor={instrumento}
+        aoMudar={escolherInstrumento}
+      />
+      <Opcoes
+        titulo="Cordas da próxima peça"
+        opcoes={INSTRUMENTOS[instrumento].cordas.map((n) => [n, String(n)])}
+        valor={cordas}
+        aoMudar={escolherCordas}
+      />
+    </div>
   )
 }
 

@@ -3,7 +3,8 @@ import { terminaisDe } from '../motor/testar.ts'
 import type { Origem, Peca } from '../motor/tipos.ts'
 import { corDoCaptador, corInicial } from '../projeto/editar.ts'
 import type { CorDeFio, Projeto } from '../projeto/esquema.ts'
-import { blade3, blade5, pushPull, toggle3 } from './chaves.ts'
+import type { Instrumento } from '../projeto/formatos.ts'
+import { blade3, blade5, miniToggle, pushPull, toggle3 } from './chaves.ts'
 import { hsh } from './hsh.ts'
 
 /** Na ordem dos fios do modelo. Captadores: cores da DiMarzio (docs/fontes.md). */
@@ -268,7 +269,132 @@ export const projetoPushPull = (): Projeto =>
     { chave: 'chave', linhas: [{ ponte: 2 }, { ponte: 2, meio: 1 }, { meio: 1 }, { meio: 1, braco: 2 }, { braco: 2 }] },
   )
 
-export const MODELOS: { nome: string; detalhe: string; criar: () => Projeto }[] = [
+// ---------------------------------------------------------------- baixo
+
+const doKit: Origem = { selo: 'Aproximado', fonte: 'Kits de Jazz Bass da StewMac e da Thomann, por resumo de busca' }
+const potDeBaixo = (id: string, nome: string, funcao: 'volume' | 'tone'): Peca => ({
+  tipo: 'potenciometro',
+  id,
+  nome,
+  funcao,
+  resistencia: 250e3,
+  curva: 'audio10',
+  origem: doKit,
+  origemCurva,
+})
+const capDeBaixo: Peca = { tipo: 'capacitor', id: 'cap', nome: 'Capacitor', capacitancia: 47e-9, dieletrico: 'ceramico', origem: doKit }
+
+const ponteDeBaixo: Peca = { ...terra, cordas: 4 }
+
+/**
+ * Dois volumes independentes: cada captador entra no pino 2, e a saída é o pino 3.
+ * Ao contrário, fechar um volume calaria também o outro captador.
+ */
+function doisVolumes(nome: string, ponte: Peca, braco: Peca, bobinas: { ponte: number; braco: number }): Projeto {
+  const menos = (c: Peca) => terminaisDe(c).find((t) => t.endsWith('.menos'))!
+  return montar(
+    nome,
+    [
+      ...emFila(ponte, braco),
+      [potDeBaixo('volume-ponte', 'Volume ponte', 'volume'), 0, 280],
+      [potDeBaixo('volume-braco', 'Volume braço', 'volume'), 190, 280],
+      [potDeBaixo('tone', 'Tone', 'tone'), 380, 280],
+      [capDeBaixo, 570, 280],
+      [ponteDeBaixo, 180, 560],
+      [jack, 560, 540],
+    ],
+    [
+      ['ponte.a.mais', 'volume-ponte.2'], [menos(ponte), 'terra'],
+      ['braco.a.mais', 'volume-braco.2'], [menos(braco), 'terra'],
+      ['volume-ponte.1', 'terra'], ['volume-braco.1', 'terra'],
+      ['volume-ponte.3', 'volume-braco.3'], ['volume-braco.3', 'tone.2'], ['tone.2', 'jack.ponta'],
+      ['tone.1', 'cap.a'], ['cap.b', 'terra'],
+      ['jack.manga', 'terra'],
+    ],
+    {
+      chave: ':volumes volume-ponte volume-braco',
+      linhas: [bobinas, { ponte: bobinas.ponte }, { braco: bobinas.braco }],
+    },
+  )
+}
+
+export const projetoPrecision = (): Projeto =>
+  montar(
+    'Precision Bass',
+    [
+      [captadorDoCatalogo("Fender Pure Vintage '63 P", 'captador', 'Captador'), 130, 0],
+      [potDeBaixo('volume', 'Volume', 'volume'), 0, 280],
+      [potDeBaixo('tone', 'Tone', 'tone'), 190, 280],
+      [capDeBaixo, 380, 280],
+      [ponteDeBaixo, 60, 560],
+      [jack, 380, 540],
+    ],
+    [
+      ['captador.a.mais', 'volume.3'], ['captador.b.menos', 'terra'],
+      ['volume.1', 'terra'], ['volume.2', 'jack.ponta'],
+      ['volume.3', 'tone.2'], ['tone.1', 'cap.a'], ['cap.b', 'terra'],
+      ['jack.manga', 'terra'],
+    ],
+    { chave: ':unica', linhas: [{ captador: 2 }] },
+  )
+
+export const projetoJazzBass = (): Projeto =>
+  doisVolumes(
+    'Jazz Bass',
+    captadorDoCatalogo("Fender Pure Vintage '74 J, ponte", 'ponte', 'Ponte'),
+    captadorDoCatalogo("Fender Pure Vintage '74 J, braço", 'braco', 'Braço'),
+    { ponte: 1, braco: 1 },
+  )
+
+export const projetoPj = (): Projeto =>
+  doisVolumes(
+    'PJ',
+    captadorDoCatalogo('Seymour Duncan SJB-1, ponte', 'ponte', 'Ponte'),
+    captadorDoCatalogo('Seymour Duncan SPB-1', 'braco', 'Braço'),
+    { ponte: 1, braco: 2 },
+  )
+
+export const projetoSoapbars = (): Projeto =>
+  doisVolumes(
+    'Dois soapbars',
+    captadorDoCatalogo('Sadowsky soapbar, ponte', 'ponte', 'Ponte'),
+    captadorDoCatalogo('Sadowsky soapbar, braço', 'braco', 'Braço'),
+    { ponte: 2, braco: 2 },
+  )
+
+/** Versão passiva: o StingRay de fábrica tem circuito ativo. Posição 1 em paralelo, 2 em série. */
+export const projetoMusicMan = (): Projeto =>
+  montar(
+    'Music Man passivo',
+    [
+      [captadorDoCatalogo('Seymour Duncan SMB-4A', 'captador', 'Captador'), 230, 0],
+      [miniToggle('toggle', 'Paralelo e série'), 0, 280],
+      [potDeBaixo('volume', 'Volume', 'volume'), 270, 280],
+      [potDeBaixo('tone', 'Tone', 'tone'), 460, 280],
+      [capDeBaixo, 650, 280],
+      [ponteDeBaixo, 200, 560],
+      [jack, 650, 540],
+    ],
+    [
+      ['captador.a.mais', 'volume.3'], ['captador.b.menos', 'terra'],
+      ['captador.a.menos', 'toggle.A0'], ['captador.b.mais', 'toggle.B0'],
+      // 1: cada bobina vai do sinal ao terra. 2: a emenda une as duas.
+      ['toggle.A1', 'terra'], ['toggle.B1', 'volume.3'], ['toggle.A2', 'toggle.B2'],
+      ['volume.1', 'terra'], ['volume.2', 'jack.ponta'],
+      ['volume.3', 'tone.2'], ['tone.1', 'cap.a'], ['cap.b', 'terra'],
+      ['jack.manga', 'terra'],
+    ],
+    { chave: 'toggle', linhas: [{ captador: 2 }, { captador: 2 }] },
+  )
+
+interface Modelo {
+  nome: string
+  detalhe: string
+  instrumento: Instrumento
+  criar: () => Projeto
+}
+
+const DE_GUITARRA: Omit<Modelo, 'instrumento'>[] = [
   { nome: 'Ibanez HSH', detalhe: 'Chave de 5, split nas posições 2 e 4', criar: projetoHsh },
   { nome: 'HSH com dois push-pulls', detalhe: 'Chave de 5, split ao puxar, treble bleed', criar: projetoPushPull },
   { nome: 'Strat', detalhe: '3 singles, chave de 5, 2 tones', criar: projetoStrat },
@@ -276,4 +402,17 @@ export const MODELOS: { nome: string; detalhe: string; criar: () => Projeto }[] 
   { nome: 'Les Paul', detalhe: '2 humbuckers, toggle, 2 volumes e 2 tones', criar: projetoLesPaul },
   { nome: 'HH com toggle', detalhe: '2 humbuckers, 1 volume e 1 tone', criar: projetoHh },
   { nome: 'HSS', detalhe: 'Chave de 5, split na posição 2', criar: projetoHss },
+]
+
+const DE_BAIXO: Omit<Modelo, 'instrumento'>[] = [
+  { nome: 'Precision Bass', detalhe: '1 Precision, volume e tone', criar: projetoPrecision },
+  { nome: 'Jazz Bass', detalhe: '2 Jazz, 2 volumes e 1 tone', criar: projetoJazzBass },
+  { nome: 'PJ', detalhe: 'Precision no braço, Jazz na ponte, 2 volumes', criar: projetoPj },
+  { nome: 'Music Man passivo', detalhe: 'Paralelo ou série. O de fábrica é ativo', criar: projetoMusicMan },
+  { nome: 'Dois soapbars', detalhe: '2 soapbars, 2 volumes e 1 tone', criar: projetoSoapbars },
+]
+
+export const MODELOS: Modelo[] = [
+  ...DE_GUITARRA.map((m): Modelo => ({ ...m, instrumento: 'guitarra' })),
+  ...DE_BAIXO.map((m): Modelo => ({ ...m, instrumento: 'baixo' })),
 ]

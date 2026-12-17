@@ -2,7 +2,7 @@ import { Handle, Position, useUpdateNodeInternals, type Node, type NodeProps } f
 import { useEffect, useMemo } from 'react'
 import type { Peca } from '../motor/tipos.ts'
 import { useLoja } from '../projeto/loja.ts'
-import { nomeDoTerminal } from '../projeto/textos.ts'
+import { nomeDoTerminal, uniaoDe } from '../projeto/textos.ts'
 import { Desenho } from './Desenho.tsx'
 import { medidas } from './medidas.ts'
 import { Solda } from './Solda.tsx'
@@ -14,7 +14,7 @@ import { useVista } from './vista.ts'
 export type NoDePeca = Node<{ peca: Peca }, 'peca'>
 
 export function NoPeca({ data: { peca }, selected }: NodeProps<NoDePeca>) {
-  const { alvos, ativas } = useTeste()
+  const { alvos, brilhos, resultado } = useTeste()
   const pecas = useLoja((s) => s.projeto.pecas)
   const fios = useLoja((s) => s.projeto.fios)
   const posicao = useLoja((s) => s.projeto.estado.chaves[peca.id] ?? 1)
@@ -49,7 +49,7 @@ export function NoPeca({ data: { peca }, selected }: NodeProps<NoDePeca>) {
         />
       )}
       <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} className="block overflow-visible select-none">
-        <Desenho peca={peca} porTras={porTras} posicao={posicao} giro={giro} ativas={ativas} />
+        <Desenho peca={peca} porTras={porTras} posicao={posicao} giro={giro} brilhos={brilhos} uniao={uniaoDe(peca, resultado?.unioes ?? {})} />
         {/* A peça fica acima dos fios: a solda cobre a ponta deles. */}
         {lugares.map((l) => (
           <Solda key={l.terminal} lugar={l} fios={soldados.get(l.terminal) ?? 0} />

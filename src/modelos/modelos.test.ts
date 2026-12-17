@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest'
 import { medidas, rotasDe } from '../interface/medidas.ts'
 import { testar } from '../motor/testar.ts'
 import { circuitoDe, gravarProjeto, lerProjeto, type Projeto } from '../projeto/esquema.ts'
-import { testarPosicoes } from '../projeto/objetivo.ts'
+import { comandoDe, testarPosicoes } from '../projeto/objetivo.ts'
 import { descreverAtivas } from '../projeto/textos.ts'
-import { MODELOS, projetoPushPull } from './projetos.ts'
+import { MODELOS, projetoMusicMan, projetoPushPull } from './projetos.ts'
 
 const soa = (p: Projeto) => testarPosicoes(p).map((l) => descreverAtivas(p.pecas, l.resultado.bobinas))
 
@@ -15,6 +15,11 @@ const ESPERADO: Record<string, string[]> = {
   Tele: ['Ponte', 'Ponte + Braço', 'Braço'],
   'Les Paul': ['Ponte', 'Ponte + Braço', 'Braço'],
   'HH com toggle': ['Ponte', 'Ponte + Braço', 'Braço'],
+  'Precision Bass': ['Captador'],
+  'Jazz Bass': ['Ponte + Braço', 'Ponte', 'Braço'],
+  PJ: ['Ponte + Braço', 'Ponte', 'Braço'],
+  'Dois soapbars': ['Ponte + Braço', 'Ponte', 'Braço'],
+  'Music Man passivo': ['Captador', 'Captador'],
   HSS: ['Ponte', 'Ponte (uma bobina) + Meio', 'Meio', 'Meio + Braço', 'Braço'],
 }
 
@@ -30,8 +35,9 @@ describe.each(MODELOS.map((m) => [m.nome, m.criar()] as const))('modelo %s', (no
   it('cada volume no zero cala a guitarra, e o arquivo vai e volta', () => {
     for (const v of p.pecas.filter((x) => x.tipo === 'potenciometro' && x.funcao === 'volume')) {
       const r = testar(circuitoDe(p), { giros: { [v.id]: 0 } })
-      // Na posição 1 da Les Paul, o volume do braço não participa.
-      expect(r.diagnosticos.map((d) => d.codigo)).toEqual(v.id === 'volume-braco' ? [] : ['volume-fechado'])
+      // Na posição 1 da Les Paul, o volume do braço não participa. No baixo de dois volumes, o outro captador segue soando.
+      const cala = v.id !== 'volume-braco' && comandoDe(p).por !== 'volumes'
+      expect(r.diagnosticos.map((d) => d.codigo)).toEqual(cala ? ['volume-fechado'] : [])
     }
     expect(lerProjeto(gravarProjeto(p))).toEqual(p)
   })
@@ -96,4 +102,11 @@ describe('dois push-pulls', () => {
       expect(l.faltas).toBeNull()
     }
   })
+})
+
+it('Music Man: em série lê o quádruplo do paralelo', () => {
+  const [paralelo, serie] = testarPosicoes(projetoMusicMan()).map((l) => l.resultado.leitura!)
+  // O volume de 250 kΩ fica em paralelo com o captador e puxa as leituras um pouco para baixo.
+  expect(paralelo).toBeCloseTo(1 / (1 / 2090 + 1 / 250e3), 0)
+  expect(serie).toBeCloseTo(1 / (1 / 8360 + 1 / 250e3), 0)
 })

@@ -24,7 +24,7 @@ export interface Valor {
  * |---------------|------------------------------------------------------|
  * | captador      | `<id>.<bobina>.mais` e `<id>.<bobina>.menos`         |
  * |               | com 2 condutores, só o primeiro `mais` e o último `menos` |
- * |               | humbucker: também `<id>.shield`, a malha do cabo     |
+ * |               | humbucker: também `<id>.shield`, salvo `semShield`   |
  * | potenciometro | `<id>.1` (anti-horário), `<id>.2` (cursor), `<id>.3` |
  * |               | com push-pull, também os terminais da chave: `<id>.A0` |
  * | chave         | `<id>.<terminal>`                                    |
@@ -55,10 +55,18 @@ export interface Captador {
   /** Origem da resistência. */
   origem: Origem
   marca?: string
+  /** Nome do produto, no catálogo ou no cadastro. Não muda com o nome dado à peça. */
+  modelo?: string
   /** Só muda o desenho. Ausente: deduzido das bobinas. */
-  formato?: 'p90'
-  /** 2: bobinas em série por dentro, sem acesso à emenda. Não faz split. */
+  formato?: 'p90' | 'precision' | 'jazz' | 'musicman' | 'soapbar'
+  /** Número de cordas, só para o desenho. Ausente: o comum do instrumento. */
+  cordas?: number
+  /** 2: bobinas unidas por dentro, sem acesso à emenda. Não faz split. */
   condutores?: 2
+  /** Só com 2 condutores: como as bobinas se juntam por dentro. Ausente: em série. */
+  internas?: 'paralelo'
+  /** Duas bobinas, mas sem a malha do cabo, como no Precision. */
+  semShield?: true
   /** O sinal sai trocado em relação aos rótulos + e −. Não é o caso do RWRP, que já sai em fase. */
   polaridadeInvertida?: boolean
   /** Henries, com todas as bobinas em série. */
@@ -154,6 +162,8 @@ export interface Ponto {
   aterramento?: boolean
   /** Só muda o desenho: a ponte, por onde as cordas vão ao terra. */
   formato?: 'ponte'
+  /** Só na ponte, e só para o desenho. Ausente: 6. */
+  cordas?: number
 }
 
 export type Peca = Captador | Potenciometro | Chave | Capacitor | Resistor | Jack | Ponto
@@ -183,7 +193,14 @@ export interface BobinaTestada {
   situacao: 'ativa' | 'curto' | 'sem-sinal'
   /** 1 ou -1 se ativa; 0 se não. Sinais opostos entre ativas = fora de fase. */
   polaridade: 1 | -1 | 0
+  /**
+   * Quanto do sinal dela chega ao jack, de 0 a 1, em amplitude. 1 = o mesmo que com
+   * os volumes abertos. Cai junto com o giro, sem salto.
+   */
+  nivel: number
 }
+
+export type Uniao = 'serie' | 'paralelo'
 
 /** Fora `volume-fechado`, tudo é avaliado com volumes e tones abertos. */
 export type CodigoDiagnostico =
@@ -228,6 +245,11 @@ export interface ResultadoTeste {
   leitura: number | null
   /** Todas as bobinas do circuito, na ordem das peças. */
   bobinas: BobinaTestada[]
+  /**
+   * Como estão unidas as duas bobinas de cada captador, com os volumes abertos. Ausente:
+   * uma bobina só, alguma delas apagada, ou uma união que não é nem uma coisa nem outra.
+   */
+  unioes: Record<string, Uniao>
   diagnosticos: Diagnostico[]
 }
 

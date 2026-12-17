@@ -1,20 +1,25 @@
 import { createContext, useContext, useEffect, useMemo, useRef, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { testar } from '../motor/testar.ts'
-import type { ResultadoTeste, Seletor } from '../motor/tipos.ts'
+import type { ResultadoTeste } from '../motor/tipos.ts'
 import { circuitoDe, estadoValido } from '../projeto/esquema.ts'
 import { useLoja } from '../projeto/loja.ts'
-import { chavePrincipal, testarPosicoes, tudoCerto, type LinhaPosicao } from '../projeto/objetivo.ts'
+import { comandoDe, testarPosicoes, tudoCerto, type Comando, type LinhaPosicao } from '../projeto/objetivo.ts'
 
 interface Teste {
   /** `null` enquanto não há jack e ao menos um fio: ainda não existe o que medir. */
   resultado: ResultadoTeste | null
   linhas: LinhaPosicao[]
-  principal: Seletor | undefined
+  comando: Comando
   /** Peças, bobinas e terminais com problema, para destacar no desenho. */
   alvos: Set<string>
-  ativas: Set<string>
+  /** Brilho de cada `captador.bobina`, de 0 a 1. */
+  brilhos: Map<string, number>
 }
+
+/** Queda em que a cor some. O ouvido percebe o volume em decibéis, e a cor segue o mesmo caminho. */
+const QUEDA = 50
+const brilho = (nivel: number) => (nivel > 0 ? Math.max(0, 1 + (20 * Math.log10(nivel)) / QUEDA) : 0)
 
 const Contexto = createContext<Teste | null>(null)
 
@@ -41,11 +46,9 @@ export function ProvedorDeTeste({ children }: { children: ReactNode }) {
     () => ({
       resultado,
       linhas,
-      principal: chavePrincipal({ pecas }),
+      comando: comandoDe({ pecas }),
       alvos: new Set(resultado?.diagnosticos.flatMap((d) => (d.gravidade === 'info' ? [] : d.alvos))),
-      ativas: new Set(
-        resultado?.bobinas.filter((b) => b.situacao === 'ativa').map((b) => `${b.captador}.${b.bobina}`),
-      ),
+      brilhos: new Map(resultado?.bobinas.map((b) => [`${b.captador}.${b.bobina}`, brilho(b.nivel)])),
     }),
     [resultado, linhas, pecas],
   )
@@ -70,7 +73,7 @@ function useAvisoDeTudoCerto(linhas: LinhaPosicao[]) {
     avisado.current = { pecas, fios }
     if (!a || a.certo || mesma || a.documento !== documento || a.objetivo !== objetivo || futuro.length > 0) return
     toast.success(
-      linhas.every((l) => l.faltas) ? `Tudo certo: as ${linhas.length} posições funcionam` : 'Tudo certo: as posições do objetivo funcionam',
+      linhas.length === 1 ? 'Tudo certo: a ligação funciona' : linhas.every((l) => l.faltas) ? `Tudo certo: as ${linhas.length} posições funcionam` : 'Tudo certo: as posições do objetivo funcionam',
     )
   }, [linhas])
 }
