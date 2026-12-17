@@ -3,17 +3,18 @@ import { Menubar } from '@base-ui/react/menubar'
 import { useReactFlow } from '@xyflow/react'
 import { useState, type ReactNode } from 'react'
 import { useOhmimetro } from './ohmimetro.ts'
-import { ehCaptador, familiasDe, GRUPOS, itemProprio, itensDa } from '../catalogo/pecas.ts'
+import { ehCaptador, ehJack, familiasDe, GRUPOS, itemPreampProprio, itemProprio, itensDa, type ItemCatalogo } from '../catalogo/pecas.ts'
 import { MODELOS } from '../modelos/projetos.ts'
 import { useCadastro } from '../projeto/cadastro.ts'
 import { projetoVazio, type Projeto } from '../projeto/esquema.ts'
 import { INSTRUMENTOS, type Instrumento } from '../projeto/formatos.ts'
 import { lerAnterior, useLoja } from '../projeto/loja.ts'
-import { cadastrar, editarCaptador, exportarLista, importarLista } from './cadastrar.ts'
+import { cadastrarCaptador, cadastrarPreamp, meusCaptadores, meusPreamps } from './cadastrar.ts'
 import { DialogoAtalhos } from './DialogoAtalhos.tsx'
 import { itemDeMenu, popupDeMenu } from './estilos.ts'
 import { usePainel } from './painel.ts'
 import { useVista } from './vista.ts'
+import { usePreamps } from '../projeto/preamps.ts'
 
 interface Props {
   temSelecao: boolean
@@ -35,7 +36,8 @@ export function Topo(props: Props) {
   const alterado = useLoja((s) => s.alterado)
   const podeDesfazer = useLoja((s) => s.passado.length > 0)
   const podeRefazer = useLoja((s) => s.futuro.length > 0)
-  const proprios = useCadastro((s) => s.captadores)
+  const proprios = useCadastro((s) => s.itens)
+  const preamps = usePreamps((s) => s.itens)
   const { porTras, virar } = useVista()
   const { ligado: medindo, alternar: alternarOhmimetro } = useOhmimetro()
   const { zoomIn, zoomOut } = useReactFlow()
@@ -94,9 +96,11 @@ export function Topo(props: Props) {
               {i > 0 && <Risco />}
               <Menu.GroupLabel className="px-3 pt-1 pb-0.5 text-[13px] opacity-75">{g}</Menu.GroupLabel>
               {familiasDe(g, instrumento).map((f) => {
-                const itens = [...itensDa(f), ...proprios.filter((c) => c.formato === f.id).map(itemProprio)]
+                const meus: ItemCatalogo[] =
+                  f.id === 'preamp' ? preamps.map(itemPreampProprio) : proprios.filter((c) => c.formato === f.id).map(itemProprio)
+                const itens = [...itensDa(f), ...meus]
                 return itens.length === 1 && !ehCaptador(f) ? (
-                  <Item key={f.id} disabled={f.id === 'jack' && temJack} onClick={() => aoAdicionar(itens[0]!.chave)}>
+                  <Item key={f.id} disabled={ehJack(f) && temJack} onClick={() => aoAdicionar(itens[0]!.chave)}>
                     {f.nome}
                   </Item>
                 ) : (
@@ -114,17 +118,33 @@ export function Topo(props: Props) {
         </Aba>
 
         <Aba nome="Captadores">
-          <Item onClick={() => cadastrar()}>Cadastrar captador…</Item>
+          <Item onClick={() => cadastrarCaptador()}>Cadastrar captador…</Item>
           <Sub nome="Editar um dos meus" disabled={proprios.length === 0}>
             {proprios.map((c) => (
-              <Item key={c.id} nota={itemProprio(c).detalhe} onClick={() => editarCaptador(c)}>
+              <Item key={c.id} nota={itemProprio(c).detalhe} onClick={() => meusCaptadores.editar(c)}>
                 {c.nome}
               </Item>
             ))}
           </Sub>
           <Risco />
-          <Item onClick={() => void importarLista()}>Importar lista…</Item>
-          <Item disabled={proprios.length === 0} onClick={exportarLista}>
+          <Item onClick={() => void meusCaptadores.importar()}>Importar lista…</Item>
+          <Item disabled={proprios.length === 0} onClick={meusCaptadores.exportar}>
+            Exportar lista
+          </Item>
+        </Aba>
+
+        <Aba nome="Preamps">
+          <Item onClick={cadastrarPreamp}>Cadastrar preamp…</Item>
+          <Sub nome="Editar um dos meus" disabled={preamps.length === 0}>
+            {preamps.map((p) => (
+              <Item key={p.id} nota={itemPreampProprio(p).detalhe} onClick={() => meusPreamps.editar(p)}>
+                {p.nome}
+              </Item>
+            ))}
+          </Sub>
+          <Risco />
+          <Item onClick={() => void meusPreamps.importar()}>Importar lista…</Item>
+          <Item disabled={preamps.length === 0} onClick={meusPreamps.exportar}>
             Exportar lista
           </Item>
         </Aba>

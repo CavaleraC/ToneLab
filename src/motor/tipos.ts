@@ -30,7 +30,10 @@ export interface Valor {
  * | chave         | `<id>.<terminal>`                                    |
  * | capacitor     | `<id>.a` e `<id>.b`                                  |
  * | resistor      | `<id>.a` e `<id>.b`                                  |
- * | jack          | `<id>.ponta` e `<id>.manga`                          |
+ * | jack          | `<id>.ponta` e `<id>.manga`; no estéreo, também `<id>.anel` |
+ * | bateria       | `<id>.mais` e `<id>.menos`                           |
+ * | preamp        | `<id>.entrada` (ou `entrada1` e `entrada2`), `<id>.saida`, |
+ * |               | `<id>.terra`, `<id>.mais` e `<id>.<controle>.<fio>`  |
  * | ponto         | `<id>` (carcaça, emenda, aterramento)                |
  */
 export type Terminal = string
@@ -163,6 +166,62 @@ export interface Jack {
   tipo: 'jack'
   id: string
   nome: string
+  /** Tem também o anel. O plugue mono, ao entrar, une o anel à manga: é o que liga a bateria. */
+  estereo?: true
+}
+
+/** 18 V = duas de 9 V em série, numa peça só. */
+export type Tensao = 9 | 18
+
+export interface Bateria {
+  tipo: 'bateria'
+  id: string
+  nome: string
+  tensao: Tensao
+  origem: Origem
+}
+
+/** Um botão ou chave do preamp. O efeito no som não é simulado. */
+export interface ControleDePreamp {
+  id: string
+  nome: string
+  /** `placa`: já vem montado, sem fios. `pot` e `chave`: a pessoa solda os fios. */
+  tipo: 'placa' | 'pot' | 'chave'
+  /**
+   * Ponta de cada fio. No `pot`, o terminal do potenciômetro em que ele vai: dois ou três de
+   * `1`, `2` e `3`. Na `chave`, os pares que ela une: `a1` e `a2`, e talvez `b1` e `b2`.
+   */
+  fios: string[]
+  /** Potenciômetro que o manual pede. Ausente: não informado, e não é conferido. */
+  resistencia?: number
+  curva?: CurvaPot
+  /** O manual aceita deixar os fios deste controle soltos. */
+  opcional?: true
+}
+
+/**
+ * Caixa preta: o teste conhece a função de cada fio, nunca o circuito de dentro. O que está
+ * aqui vem do manual ou da pessoa, e o teste confia nisso.
+ */
+export interface Preamp {
+  tipo: 'preamp'
+  id: string
+  nome: string
+  marca?: string
+  /** Nome do produto, no catálogo ou no cadastro. */
+  modelo?: string
+  entradas: 1 | 2
+  /** Tensões que ele aceita. Vazio: não informado, e não é conferido. */
+  tensoes: Tensao[]
+  /** Captador que a entrada aceita. Ausente: não informado. */
+  aceita?: 'passivo' | 'ativo' | 'ambos'
+  controles: ControleDePreamp[]
+  /** Fios que são o mesmo ponto por dentro e podem ser trocados entre si, sem o id do preamp. */
+  iguais?: [string, string][]
+  /** Cor de cada fio, sem o id do preamp. Com listra: `verde/laranja`. */
+  cores?: Record<string, string>
+  origem: Origem
+  observacao?: string
 }
 
 export interface Ponto {
@@ -177,7 +236,7 @@ export interface Ponto {
   cordas?: number
 }
 
-export type Peca = Captador | Potenciometro | Chave | Capacitor | Resistor | Jack | Ponto
+export type Peca = Captador | Potenciometro | Chave | Capacitor | Resistor | Jack | Ponto | Bateria | Preamp
 
 export interface Circuito {
   /** Exatamente um jack. */
@@ -243,6 +302,38 @@ export type CodigoDiagnostico =
   | 'terra-solto'
   /** Terminal cujos fios não chegam a nenhuma outra peça. */
   | 'terminal-solto'
+  /** O sinal passa pelo preamp: o multímetro não vê os captadores. É o normal. */
+  | 'preamp-sem-leitura'
+  /** A bateria não chega ao + e ao terra do preamp. */
+  | 'preamp-sem-energia'
+  /** O terra do preamp não chega à manga do jack. */
+  | 'preamp-sem-terra'
+  /** O preamp recebe a tensão ao contrário. */
+  | 'bateria-invertida'
+  /** Os polos da bateria estão unidos, ou duas baterias brigam entre si. */
+  | 'bateria-em-curto'
+  /** O preamp segue ligado sem o plugue no jack. */
+  | 'bateria-sempre-ligada'
+  /** A tensão não é uma das que o preamp aceita. */
+  | 'tensao-errada'
+  /** O captador chega à saída, e a entrada vai ao jack. */
+  | 'preamp-trocado'
+  /** Entrada e saída no mesmo ponto. */
+  | 'preamp-unido'
+  /** Nenhum captador chega a uma entrada, em nenhuma posição das chaves. Aviso, se a outra recebe. */
+  | 'preamp-sem-entrada'
+  /** A saída não chega ao jack, em nenhuma posição das chaves. */
+  | 'preamp-sem-saida'
+  /** O preamp só aceita captador ativo. */
+  | 'captador-incompativel'
+  /** Falta ligar fio de um controle. */
+  | 'controle-solto'
+  /** Fio de controle fora do terminal cadastrado, ou unido a outro fio do preamp. */
+  | 'controle-errado'
+  /** Fios dos terminais 1 e 3 trocados: funciona, mas gira ao contrário. */
+  | 'controle-invertido'
+  /** O potenciômetro não é o que o manual pede. */
+  | 'controle-valor'
 
 export interface Diagnostico {
   codigo: CodigoDiagnostico
@@ -254,8 +345,10 @@ export interface Diagnostico {
 }
 
 export interface ResultadoTeste {
-  /** Ohms entre ponta e manga, como no multímetro. `null` = circuito aberto. */
+  /** Ohms entre ponta e manga, como no multímetro. `null` = circuito aberto ou `ativo`. */
   leitura: number | null
+  /** A saída de um preamp vai ao jack: não há leitura dos captadores. */
+  ativo: boolean
   /** Todas as bobinas do circuito, na ordem das peças. */
   bobinas: BobinaTestada[]
   /**

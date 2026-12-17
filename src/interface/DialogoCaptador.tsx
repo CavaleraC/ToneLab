@@ -1,5 +1,4 @@
-import { Dialog } from '@base-ui/react/dialog'
-import { useId, useState, type FormEvent, type ReactNode } from 'react'
+import { useState, type FormEvent } from 'react'
 import { CORES_POR_MARCA } from '../catalogo/pecas.ts'
 import { FONTES, type CaptadorProprio, type Fonte } from '../projeto/cadastro.ts'
 import { CORES_DE_FIO, type CorDeFio } from '../projeto/esquema.ts'
@@ -15,6 +14,7 @@ import {
   type Instrumento,
 } from '../projeto/formatos.ts'
 import { lerNumero } from '../projeto/textos.ts'
+import { BotoesDoCadastro, Campo, JanelaDeCadastro } from './Campo.tsx'
 
 interface Props {
   /** Valores de partida. `null` = fechado. */
@@ -26,20 +26,14 @@ interface Props {
 
 export function DialogoCaptador({ inicial, titulo, aoGuardar, aoFechar }: Props) {
   return (
-    <Dialog.Root open={inicial !== null} onOpenChange={(aberto) => !aberto && aoFechar()}>
-      <Dialog.Portal>
-        <Dialog.Backdrop className="fixed inset-0 bg-baquelite/40" />
-        <Dialog.Popup className="nokey surge fixed inset-0 m-auto flex h-fit max-h-[92dvh] w-[560px] max-w-[94vw] flex-col gap-3 overflow-auto rounded-lg bg-camada p-5 text-sm shadow-xl">
-          <div>
-            <Dialog.Title className="text-lg font-semibold">{titulo}</Dialog.Title>
-            <Dialog.Description className="opacity-80">
-              Só nome, formato e resistência são obrigatórios. No piezo, a capacitância fica no lugar da resistência. Deixe em branco o que não souber.
-            </Dialog.Description>
-          </div>
-          {inicial && <Formulario key={inicial.id} inicial={inicial} aoGuardar={aoGuardar} />}
-        </Dialog.Popup>
-      </Dialog.Portal>
-    </Dialog.Root>
+    <JanelaDeCadastro
+      aberta={inicial !== null}
+      titulo={titulo}
+      descricao="Só nome, formato e resistência são obrigatórios. No piezo, a capacitância fica no lugar da resistência. Deixe em branco o que não souber."
+      aoFechar={aoFechar}
+    >
+      {inicial && <Formulario key={inicial.id} inicial={inicial} aoGuardar={aoGuardar} />}
+    </JanelaDeCadastro>
   )
 }
 
@@ -280,47 +274,7 @@ function Formulario({ inicial, aoGuardar }: { inicial: CaptadorProprio; aoGuarda
         {(p) => <textarea {...p} rows={2} value={observacao} onChange={(e) => setObservacao(e.target.value)} />}
       </Campo>
 
-      <div className="flex justify-end gap-2">
-        <Dialog.Close className="botao">Cancelar</Dialog.Close>
-        <button type="submit" className="botao bg-baquelite! text-camada">
-          Guardar captador
-        </button>
-      </div>
+      <BotoesDoCadastro guardar="Guardar captador" />
     </form>
-  )
-}
-
-interface PropsDoCampo {
-  id: string
-  className: string
-  'aria-invalid': boolean
-  'aria-describedby': string | undefined
-}
-
-function Campo({
-  rotulo,
-  erro,
-  nota,
-  children,
-}: {
-  rotulo: string
-  erro?: string
-  nota?: string | undefined
-  children: (p: PropsDoCampo) => ReactNode
-}) {
-  const id = useId()
-  const texto = erro || nota
-  return (
-    <div>
-      <label htmlFor={id} className="block pb-0.5">
-        {rotulo}
-      </label>
-      {children({ id, className: 'campo', 'aria-invalid': !!erro, 'aria-describedby': texto ? `${id}-nota` : undefined })}
-      {texto && (
-        <p id={`${id}-nota`} className={`pt-0.5 text-xs ${erro ? 'font-semibold text-orange-drop' : 'opacity-80'}`}>
-          {texto}
-        </p>
-      )}
-    </div>
   )
 }

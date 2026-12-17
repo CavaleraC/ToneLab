@@ -1,5 +1,6 @@
 import type { BobinaTestada, Captador, Peca, ResultadoTeste, Uniao } from '../motor/tipos.ts'
 import type { Projeto } from './esquema.ts'
+import { nomesDosFios } from './preamps.ts'
 
 const decimal = (n: number) => n.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
@@ -8,6 +9,10 @@ export function formatarOhms(ohms: number | null): string {
   if (ohms < 999.5) return `${Math.round(ohms)} Ω`
   return ohms < 999_995 ? `${decimal(ohms / 1000)} kΩ` : `${decimal(ohms / 1e6)} MΩ`
 }
+
+/** A leitura no jack. Com a saída de um preamp nele, não há o que ler. */
+export const formatarLeitura = (r: Pick<ResultadoTeste, 'leitura' | 'ativo'>): string =>
+  r.ativo && r.leitura === null ? 'Ativo' : formatarOhms(r.leitura)
 
 const curto = (n: number) => n.toLocaleString('pt-BR', { maximumFractionDigits: 2 })
 export const formatarCapacitancia = (f: number) => (f < 1e-9 ? `${curto(f * 1e12)} pF` : `${curto(f * 1e9)} nF`)
@@ -63,6 +68,12 @@ export function nomeDoTerminal(pecas: Peca[], terminal: string): string {
   if (!p) return terminal
   if (p.tipo === 'ponto') return p.nome
   const fim = partes.at(-1)!
+  if (p.tipo === 'preamp') {
+    const fio = terminal.slice(p.id.length + 1)
+    const nome = nomesDosFios(p).get(fio) ?? fio
+    return fio.includes('.') ? `${p.nome}, ${nome}` : `${p.nome} ${nome.toLowerCase()}`
+  }
+  if (p.tipo === 'bateria') return `${p.nome} ${fim === 'mais' ? '+' : '−'}`
   if (p.tipo !== 'captador') return `${p.nome} ${fim}`
   if (fim === 'shield') return `${p.nome}, Shield`
   const bobina = p.bobinas.length > 1 && p.condutores !== 2 ? `, ${p.bobinas.find((b) => b.id === partes[1])?.nome}` : ''
@@ -89,7 +100,7 @@ export function resumirExclusao(antes: Projeto, depois: Projeto): string | null 
 }
 
 /** `null` se a troca não soltou nenhum fio. */
-export function resumirFiosSoltos(antes: Projeto, depois: Projeto): string | null {
+export function resumirFiosSoltos(antes: Projeto, depois: Projeto, oque = 'Push-pull'): string | null {
   const fios = antes.fios.length - depois.fios.length
-  return fios > 0 ? `Push-pull retirado, com ${quantosFios(fios)}` : null
+  return fios > 0 ? `${oque} retirado, com ${quantosFios(fios)}` : null
 }

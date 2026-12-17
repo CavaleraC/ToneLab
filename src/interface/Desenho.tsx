@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import type { Captador, Chave, Peca, Seletor, Uniao } from '../motor/tipos.ts'
 import { seletorDe } from '../motor/testar.ts'
+import { lerCorDeFio } from '../projeto/esquema.ts'
 import { comCordas, cordasDe, instrumentoDoFormato } from '../projeto/formatos.ts'
 import { formatarCapacitancia, formatarResistencia, UNIOES, valorDoCaptador } from '../projeto/textos.ts'
 import { Alavanca } from './Alavanca.tsx'
@@ -9,6 +10,7 @@ import { CaptadorDeViolao } from './CaptadorDeViolao.tsx'
 import { CAPACITOR, corDoCapacitor, TINTA } from './cores.ts'
 import { Giro } from './Giro.tsx'
 import { cordasDoPainel, usePainel } from './painel.ts'
+import { CaixaDoPreamp, CorpoDaBateria, CorpoDoJack } from './Preamp.tsx'
 import { Puxador } from './Puxador.tsx'
 import { comum, formatoDaChave, FURO, medidas, PINO, SUPER, type Lugar, type Medidas } from './medidas.ts'
 
@@ -191,12 +193,24 @@ function Corpo({ peca, porTras, posicao, giro, brilhos, uniao, m }: Props & { m:
       return (
         <>
           <Pinos m={m} />
-          <rect x={8} y={84} width={94} height={24} rx={3} className="fill-metal stroke-baquelite" strokeWidth={1.5} />
+          <CorpoDoJack peca={peca} m={m} />
           <NomesDosPinos m={m} escuro />
-          <circle cx={meio} cy={54} r={32} className="fill-metal stroke-baquelite" strokeWidth={1.5} />
-          <path d={sextavado(meio, 54, 24)} className="fill-chapa stroke-baquelite" strokeWidth={1.5} />
-          <circle cx={meio} cy={54} r={15} className="fill-metal stroke-baquelite" strokeWidth={1.5} />
-          <circle cx={meio} cy={54} r={9.5} className="fill-baquelite" />
+        </>
+      )
+    case 'bateria':
+      return (
+        <>
+          <Pinos m={m} />
+          <CorpoDaBateria peca={peca} m={m} />
+          <NomesDosPinos m={m} escuro />
+        </>
+      )
+    case 'preamp':
+      return (
+        <>
+          <Pinos m={m} cor={(l) => peca.cores?.[l.terminal.slice(peca.id.length + 1)]} />
+          <CaixaDoPreamp peca={peca} m={m} />
+          <NomesDosPinos m={m} />
         </>
       )
     case 'ponto': {
@@ -272,14 +286,6 @@ function PonteDasCordas({ cordas, m }: { cordas: number; m: Medidas }) {
   )
 }
 
-function sextavado(x: number, y: number, r: number): string {
-  const cantos = Array.from(
-    { length: 6 },
-    (_, i) => `${x + r * Math.cos((i * Math.PI) / 3)} ${y + r * Math.sin((i * Math.PI) / 3)}`,
-  )
-  return `M${cantos.join('L')}Z`
-}
-
 function Parafuso({ x, y }: { x: number; y: number }) {
   return (
     <>
@@ -289,14 +295,16 @@ function Parafuso({ x, y }: { x: number; y: number }) {
   )
 }
 
-/** Pinos de metal com furo. `cor` é a do fio que sai do captador. */
+/** Pinos de metal com furo. `cor` é a do fio que sai da peça, com listra ou não. */
 function Pinos({ m, cor }: { m: Medidas; cor?: (l: Lugar) => string | undefined }) {
   return m.lugares.map((l) => {
-    const c = cor?.(l)
+    const c = lerCorDeFio(cor?.(l) ?? '')
     return (
       <g key={l.terminal} transform={l.acima ? `translate(${l.x} ${l.y + FURO}) scale(1 -1)` : `translate(${l.x} ${m.base})`}>
         <path d={`M-6 -2H6V${PINO - 6}A6 6 0 0 1 -6 ${PINO - 6}Z`} className="fill-metal stroke-baquelite" strokeWidth={1.2} />
-        {c && <rect x={-6} y={1} width={12} height={9} fill={c} className="stroke-baquelite" strokeWidth={1.2} />}
+        {c?.listra && <rect x={-6} y={5} width={12} height={5} fill={TINTA[c.listra]} />}
+        {c && <rect x={-6} y={1} width={12} height={c.listra ? 5 : 9} fill={TINTA[c.cor]} />}
+        {c && <rect x={-6} y={1} width={12} height={9} fill="none" className="stroke-baquelite" strokeWidth={1.2} />}
         <circle cy={FURO} r={3} className="fill-baquelite" />
       </g>
     )
@@ -330,10 +338,7 @@ function CorpoCaptador({ peca, brilhos, uniao, porTras, m }: PropsDoCaptador) {
   const cordas = cordasDe(peca)
   const duplo = peca.bobinas.length > 1
   const p90 = peca.formato === 'p90'
-  const corDoPino = (l: Lugar): string | undefined => {
-    const cor = peca.cores?.[l.terminal.slice(peca.id.length + 1)]
-    return cor && cor in TINTA ? TINTA[cor as keyof typeof TINTA] : undefined
-  }
+  const corDoPino = (l: Lugar) => peca.cores?.[l.terminal.slice(peca.id.length + 1)]
   if (peca.formato && !p90) {
     const CorpoProprio = instrumentoDoFormato(peca.formato) === 'violao' ? CaptadorDeViolao : CaptadorDeBaixo
     return (

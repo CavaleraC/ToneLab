@@ -1,6 +1,6 @@
 import { toast } from 'sonner'
 import type { Projeto } from '../projeto/esquema.ts'
-import { mudarPushPull, remover } from '../projeto/editar.ts'
+import { mudarJack, mudarPushPull, remover } from '../projeto/editar.ts'
 import { useLoja } from '../projeto/loja.ts'
 import { resumirExclusao, resumirFiosSoltos } from '../projeto/textos.ts'
 
@@ -29,3 +29,6 @@ export const excluir = (pecas: string[], fios: string[]) =>
 
 export const tirarPushPull = (id: string) =>
   editarAvisando((p) => mudarPushPull(p, id, undefined), (antes, depois) => resumirFiosSoltos(antes, depois))
+
+export const tirarAnel = (id: string) =>
+  editarAvisando((p) => mudarJack(p, id, false), (antes, depois) => resumirFiosSoltos(antes, depois, 'Anel do jack'))

@@ -81,9 +81,9 @@ it('o fio nasce com a cor do captador', () => {
 })
 
 describe('lista', () => {
-  beforeEach(() => useCadastro.setState({ captadores: [] }))
+  beforeEach(() => useCadastro.setState({ itens: [] }))
   const { guardar, excluir, importar } = useCadastro.getState()
-  const lista = () => useCadastro.getState().captadores
+  const lista = () => useCadastro.getState().itens
 
   it('guarda, edita e exclui sem mexer no projeto montado', () => {
     guardar(simples)

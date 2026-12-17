@@ -1,8 +1,9 @@
 import { z } from 'zod'
 import { blade3, blade5, miniToggle, pushPull, superSwitch5, toggle3 } from '../modelos/chaves.ts'
-import type { Captador, Dieletrico, Origem, Peca, Selo } from '../motor/tipos.ts'
+import type { Captador, Dieletrico, Origem, Peca, Preamp, Selo, Tensao } from '../motor/tipos.ts'
 import { criarProprio, useCadastro, type CaptadorProprio } from '../projeto/cadastro.ts'
 import { CORES_DE_FIO } from '../projeto/esquema.ts'
+import { criarPreamp, usePreamps, type PreampProprio } from '../projeto/preamps.ts'
 import {
   ehPiezo,
   FORMATOS,
@@ -16,6 +17,7 @@ import {
 import { formatarCapacitancia, formatarResistencia, valorDoCaptador } from '../projeto/textos.ts'
 import bruto from './captadores.json'
 import brutoCores from './cores.json'
+import { PREAMP_GENERICO, PREAMPS, preampDoCatalogo, type PreampDoCatalogo } from './preamps.ts'
 
 const selo = z.enum(['Fabricante', 'Medido', 'Seu', 'Aproximado'])
 
@@ -108,14 +110,57 @@ export const itemProprio = (c: CaptadorProprio): ItemCatalogo => ({
   criar: (id, nome) => criarProprio(c, id, nome),
 })
 
-/** Procura no catálogo e nos captadores da pessoa. */
+const PREAMP_PROPRIO = 'meu-preamp:'
+
+/** "2 entradas, 9 ou 18 V, 3 controles". */
+export const resumirPreamp = (p: Pick<Preamp, 'entradas' | 'tensoes' | 'controles'>): string =>
+  [
+    p.entradas === 1 ? '1 entrada' : '2 entradas',
+    p.tensoes.length > 0 ? `${p.tensoes.join(' ou ')} V` : 'tensão não informada',
+    p.controles.length === 0 ? 'sem controles' : p.controles.length === 1 ? '1 controle' : `${p.controles.length} controles`,
+  ].join(', ')
+
+export const itemPreampProprio = (p: PreampProprio): ItemCatalogo => ({
+  chave: `${PREAMP_PROPRIO}${p.id}`,
+  familia: 'preamp',
+  rotulo: p.nome,
+  detalhe: resumirPreamp(p),
+  nomes: ['Preamp'],
+  criar: (id, nome) => criarPreamp(p, id, nome),
+})
+
+const itemPreamp = (p: PreampDoCatalogo): ItemCatalogo => ({
+  chave: p.modelo,
+  familia: 'preamp',
+  rotulo: p.modelo,
+  detalhe: resumirPreamp(p),
+  nomes: ['Preamp'],
+  criar: (id, nome) => preampDoCatalogo(p.modelo, id, nome),
+})
+
+/** Rascunho de cadastro a partir de um preamp do catálogo. `null` se não for preamp. */
+export function copiarPreamp(chave: string): Omit<PreampProprio, 'id'> | null {
+  const p = [PREAMP_GENERICO, ...PREAMPS].find((x) => x.modelo === chave)
+  if (!p) return null
+  const { modelo, origem, ...resto } = p
+  return { ...resto, nome: `${modelo} (cópia)`, fonte: 'copia', copiadoDe: `${modelo}, ${origem.selo.toLowerCase()} por ${origem.fonte}` }
+}
+
+/** Procura no catálogo e nas peças cadastradas pela pessoa. */
 export function acharItem(chave: string): ItemCatalogo | undefined {
+  if (chave.startsWith(PREAMP_PROPRIO)) {
+    const meu = usePreamps.getState().itens.find((p) => p.id === chave.slice(PREAMP_PROPRIO.length))
+    return meu && itemPreampProprio(meu)
+  }
   if (!chave.startsWith(PROPRIO)) return catalogo.find((i) => i.chave === chave)
-  const meu = useCadastro.getState().captadores.find((c) => c.id === chave.slice(PROPRIO.length))
+  const meu = useCadastro.getState().itens.find((c) => c.id === chave.slice(PROPRIO.length))
   return meu && itemProprio(meu)
 }
 
-export const GRUPOS = ['Captadores', 'Controles', 'Capacitores', 'Resistores', 'Saída e terra'] as const
+export const GRUPOS = ['Captadores', 'Controles', 'Capacitores', 'Resistores', 'Preamp e bateria', 'Saída e terra'] as const
+
+/** Só cabe um jack no projeto, mono ou estéreo. */
+export const ehJack = (f: Pick<Familia, 'id'>) => f.id === 'jack' || f.id === 'jack-estereo'
 
 export interface Familia {
   id:
@@ -126,7 +171,10 @@ export interface Familia {
     | 'push-pull'
     | 'mini-toggle'
     | 'resistor'
+    | 'preamp'
+    | 'bateria'
     | 'jack'
+    | 'jack-estereo'
     | 'terra'
     | 'ponte-cordas'
     | 'emenda'
@@ -146,7 +194,10 @@ export const FAMILIAS: Familia[] = [
   { id: 'ceramico', grupo: 'Capacitores', nome: DIELETRICOS.ceramico },
   { id: 'papel-oleo', grupo: 'Capacitores', nome: DIELETRICOS['papel-oleo'] },
   { id: 'resistor', grupo: 'Resistores', nome: 'Resistor' },
+  { id: 'preamp', grupo: 'Preamp e bateria', nome: 'Preamp' },
+  { id: 'bateria', grupo: 'Preamp e bateria', nome: 'Bateria' },
   { id: 'jack', grupo: 'Saída e terra', nome: 'Jack' },
+  { id: 'jack-estereo', grupo: 'Saída e terra', nome: 'Jack estéreo' },
   { id: 'terra', grupo: 'Saída e terra', nome: 'Terra' },
   { id: 'ponte-cordas', grupo: 'Saída e terra', nome: 'Ponte das cordas' },
   { id: 'emenda', grupo: 'Saída e terra', nome: 'Emenda' },
@@ -198,6 +249,27 @@ const pot = (
     origemCurva: curvaCts,
     ...(puxa && { pushPull: pushPull() }),
   }),
+})
+
+const potDeControle = (resistencia: number, curva: 'audio10' | 'linear', de: string): ItemCatalogo => ({
+  chave: `controle-${resistencia / 1000}`,
+  familia: 'potenciometro',
+  rotulo: 'Controle de preamp',
+  detalhe: `${formatarResistencia(resistencia)} ${curva === 'linear' ? 'linear' : 'áudio'}, como no ${de}`,
+  nomes: ['Controle'],
+  criar: (id, nome) => {
+    const origem: Origem = { selo: 'Fabricante', fonte: `Valor pedido no diagrama do ${de}` }
+    return { tipo: 'potenciometro', id, nome, funcao: 'outro', resistencia, curva, origem, origemCurva: curva === 'linear' ? origem : curvaCts }
+  },
+})
+
+const bateria = (tensao: Tensao): ItemCatalogo => ({
+  chave: `bateria-${tensao}`,
+  familia: 'bateria',
+  rotulo: `Bateria de ${tensao} V`,
+  detalhe: tensao === 9 ? 'Uma de 9 V' : 'Duas de 9 V em série, numa peça só',
+  nomes: ['Bateria'],
+  criar: (id, nome) => ({ tipo: 'bateria', id, nome, tensao, origem: { selo: 'Aproximado', fonte: 'Tensão nominal' } }),
 })
 
 interface DadosDoCapacitor {
@@ -264,6 +336,8 @@ export const catalogo: ItemCatalogo[] = [
   pot('volume-push-pull-250', 'volume', 'Volume', 250e3, true),
   pot('tone-push-pull', 'tone', 'Tone', 500e3, true),
   pot('tone-push-pull-250', 'tone', 'Tone', 250e3, true),
+  potDeControle(25e3, 'audio10', 'Aguilar OBP-1'),
+  potDeControle(50e3, 'linear', 'Aguilar OBP-3'),
   {
     chave: 'blade5',
     familia: 'seletora',
@@ -313,6 +387,17 @@ export const catalogo: ItemCatalogo[] = [
     nomes: ['Resistor'],
     criar: (id, nome) => ({ tipo: 'resistor', id, nome, resistencia: 100e3, origem: partida }),
   },
+  {
+    chave: 'jack-estereo',
+    familia: 'jack-estereo',
+    rotulo: 'Jack estéreo',
+    detalhe: 'Ponta, anel e manga. O anel liga a bateria',
+    nomes: ['Jack'],
+    criar: (id, nome) => ({ tipo: 'jack', id, nome, estereo: true }),
+  },
+  ...[PREAMP_GENERICO, ...PREAMPS].map(itemPreamp),
+  bateria(9),
+  bateria(18),
   {
     chave: 'jack',
     familia: 'jack',

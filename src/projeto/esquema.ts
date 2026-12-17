@@ -3,8 +3,16 @@ import { seletorDe, validarPecasEFios } from '../motor/testar.ts'
 import { ErroDeCircuito, type Circuito, type Peca } from '../motor/tipos.ts'
 import { instrumentoDe } from './formatos.ts'
 
-export const CORES_DE_FIO = ['vermelho', 'preto', 'branco', 'verde', 'azul', 'amarelo', 'cinza'] as const
+export const CORES_DE_FIO = ['vermelho', 'preto', 'branco', 'verde', 'azul', 'amarelo', 'cinza', 'laranja', 'violeta', 'marrom'] as const
 export type CorDeFio = (typeof CORES_DE_FIO)[number]
+
+/** `verde` ou, com listra, `verde/laranja`. `null` se não for cor de fio. */
+export function lerCorDeFio(texto: string): { cor: CorDeFio; listra?: CorDeFio } | null {
+  const [cor, listra, ...resto] = texto.split('/')
+  const ehCor = (c: string | undefined): c is CorDeFio => (CORES_DE_FIO as readonly (string | undefined)[]).includes(c)
+  if (!ehCor(cor) || resto.length > 0 || (listra !== undefined && !ehCor(listra))) return null
+  return listra ? { cor, listra } : { cor }
+}
 
 export const CORES_DE_CAPACITOR = ['laranja', 'azul', 'branco', 'verde', 'vermelho', 'amarelo', 'preto'] as const
 export type CorDeCapacitor = (typeof CORES_DE_CAPACITOR)[number]
@@ -45,6 +53,28 @@ const contatos = {
     .min(1),
 }
 
+const tensao = z.union([z.literal(9), z.literal(18)])
+/** Comuns ao projeto e ao cadastro de preamps. Quais fios cada controle pode ter: `validarPreamp`. */
+export const camposDoPreamp = {
+  marca: z.string().optional(),
+  entradas: z.union([z.literal(1), z.literal(2)]),
+  tensoes: z.array(tensao),
+  aceita: z.enum(['passivo', 'ativo', 'ambos']).optional(),
+  controles: z.array(
+    z.object({
+      ...base,
+      tipo: z.enum(['placa', 'pot', 'chave']),
+      fios: z.array(z.string()),
+      resistencia: positivo.optional(),
+      curva: z.enum(['linear', 'audio10']).optional(),
+      opcional: z.literal(true).optional(),
+    }),
+  ),
+  iguais: z.array(z.tuple([z.string(), z.string()])).optional(),
+  cores: z.record(z.string(), z.string().refine((c) => lerCorDeFio(c) !== null)).optional(),
+  observacao: z.string().optional(),
+}
+
 const peca: z.ZodType<Peca> = z.discriminatedUnion('tipo', [
   captador,
   z.object({
@@ -75,11 +105,13 @@ const peca: z.ZodType<Peca> = z.discriminatedUnion('tipo', [
     cor: z.enum(CORES_DE_CAPACITOR).optional(),
   }),
   z.object({ tipo: z.literal('resistor'), ...base, resistencia: positivo, origem }),
-  z.object({ tipo: z.literal('jack'), ...base }),
+  z.object({ tipo: z.literal('jack'), ...base, estereo: z.literal(true).optional() }),
+  z.object({ tipo: z.literal('bateria'), ...base, tensao, origem }),
+  z.object({ tipo: z.literal('preamp'), ...base, modelo: z.string().optional(), ...camposDoPreamp, origem }),
   z.object({ tipo: z.literal('ponto'), ...base, aterramento: z.boolean().optional(), formato: z.literal('ponte').optional(), cordas: cordas.optional() }),
 ])
 
-const fio = z.object({ id: z.string(), de: z.string(), para: z.string(), cor: z.enum(CORES_DE_FIO) })
+const fio = z.object({ id: z.string(), de: z.string(), para: z.string(), cor: z.enum(CORES_DE_FIO), listra: z.enum(CORES_DE_FIO).optional() })
 export type Fio = z.infer<typeof fio>
 
 const projeto = z

@@ -1,16 +1,17 @@
 import { useId, useState, type ReactNode } from 'react'
 import { terminaisDe } from '../motor/testar.ts'
 import { DIELETRICOS } from '../catalogo/pecas.ts'
-import type { Capacitor, Captador, Chave, Dieletrico, Origem, Peca, Valor } from '../motor/tipos.ts'
-import { excluir, tirarPushPull } from './avisar.ts'
-import { juntarPushPull, ligar, mudarPushPull, pintarFio, podeLigar, remover, trocarPeca } from '../projeto/editar.ts'
+import type { Capacitor, Captador, Chave, Dieletrico, Origem, Peca, Preamp, Valor } from '../motor/tipos.ts'
+import { excluir, tirarAnel, tirarPushPull } from './avisar.ts'
+import { juntarPushPull, ligar, mudarJack, mudarPushPull, pintarFio, podeLigar, remover, trocarPeca } from '../projeto/editar.ts'
 import { pushPull } from '../modelos/chaves.ts'
 import { CORES_DE_CAPACITOR, CORES_DE_FIO } from '../projeto/esquema.ts'
 import { useLoja } from '../projeto/loja.ts'
+import { descreverControle } from '../projeto/preamps.ts'
 import { comCordas, cordasDe, cordasPossiveis } from '../projeto/formatos.ts'
 import { capacitanciaDoPiezo, lerNumero, nomeDoTerminal, resistenciaTotal, uniaoDe, UNIOES } from '../projeto/textos.ts'
 import type { Selecao } from './Bancada.tsx'
-import { CAPACITOR, corDoCapacitor, TINTA } from './cores.ts'
+import { amostraDoFio, CAPACITOR, corDoCapacitor, TINTA } from './cores.ts'
 import { identificar } from './identificar.ts'
 import { Opcoes } from './Opcoes.tsx'
 import { useTeste } from './teste.tsx'
@@ -62,6 +63,7 @@ export function Propriedades({ selecao }: { selecao: Selecao }) {
               ))}
             </div>
           </fieldset>
+          {fios[0].listra && <p>Com listra {fios[0].listra}, como no fio do preamp. Escolher uma cor tira a listra.</p>}
         </>
       )}
       <button
@@ -140,6 +142,29 @@ function PropriedadesDaPeca({ peca }: { peca: Peca }) {
         />
       )}
       {peca.tipo === 'captador' && <DadosDoCaptador peca={peca} />}
+      {peca.tipo === 'preamp' && <DadosDoPreamp peca={peca} />}
+      {peca.tipo === 'bateria' && (
+        <Opcoes
+          titulo="Tensão"
+          opcoes={[[9, '9 V'], [18, '18 V (duas)']]}
+          valor={peca.tensao}
+          aoMudar={(tensao) => trocar({ ...peca, tensao })}
+        />
+      )}
+      {peca.tipo === 'jack' && (
+        <div>
+          <label className="flex items-start gap-2">
+            <input
+              type="checkbox"
+              className="mt-0.5 accent-baquelite"
+              checked={!!peca.estereo}
+              onChange={(e) => (e.target.checked ? editar((p) => mudarJack(p, peca.id, true)) : tirarAnel(peca.id))}
+            />
+            Estéreo: o anel liga a bateria quando o plugue entra
+          </label>
+          {peca.estereo && <p className="pt-0.5 text-xs opacity-80">Desmarcar solta os fios do anel.</p>}
+        </div>
+      )}
       {peca.tipo === 'chave' && peca.origem && (
         <p className="text-xs opacity-80">
           {peca.origem.selo}: {peca.origem.fonte}.
@@ -348,6 +373,47 @@ function JuntarAoPotenciometro({ chave }: { chave: Chave }) {
   )
 }
 
+const ACEITA = { passivo: 'passivo', ativo: 'ativo', ambos: 'passivo ou ativo' }
+
+/** Só leitura: os dados vêm do catálogo ou do cadastro. */
+function DadosDoPreamp({ peca }: { peca: Preamp }) {
+  const linhas: [string, string][] = [
+    ['Entradas', String(peca.entradas)],
+    ['Alimentação', peca.tensoes.length > 0 ? `${peca.tensoes.join(' ou ')} V` : 'não informado'],
+    ['Captador que aceita', peca.aceita ? ACEITA[peca.aceita] : 'não informado'],
+  ]
+  return (
+    <>
+      <dl className="space-y-1">
+        {linhas.map(([rotulo, texto]) => (
+          <div key={rotulo} className="flex justify-between gap-3">
+            <dt>{rotulo}</dt>
+            <dd className="text-right">{texto}</dd>
+          </div>
+        ))}
+      </dl>
+      {peca.controles.length > 0 && (
+        <div>
+          <h3 className="pb-1 font-semibold">Controles</h3>
+          <ul className="space-y-1">
+            {peca.controles.map((c) => (
+              <li key={c.id}>
+                {c.nome}: {descreverControle(c)}
+                {c.opcional && ', pode ficar solto'}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {peca.observacao && <p>{peca.observacao}</p>}
+      <p className="text-xs opacity-80">
+        {peca.origem.selo}: {peca.origem.fonte}.
+      </p>
+      <p>O circuito de dentro não é simulado. O teste confere só os fios.</p>
+    </>
+  )
+}
+
 /** O que não foi informado aparece assim, nunca com um valor suposto. */
 function DadosDoCaptador({ peca }: { peca: Captador }) {
   const uniao = uniaoDe(peca, useTeste().resultado?.unioes ?? {})
@@ -415,7 +481,7 @@ function Ligacoes({ peca }: { peca: Peca }) {
                   <p key={f.id} className="flex items-center gap-1.5">
                     <span
                       className="size-2.5 shrink-0 rounded-full border border-baquelite"
-                      style={{ background: TINTA[f.cor] }}
+                      style={{ background: amostraDoFio(f) }}
                     />
                     <span className="min-w-0 flex-1">{outro}</span>
                     <button

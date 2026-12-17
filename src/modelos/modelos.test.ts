@@ -4,7 +4,7 @@ import { testar } from '../motor/testar.ts'
 import { circuitoDe, gravarProjeto, lerProjeto, type Projeto } from '../projeto/esquema.ts'
 import { comandoDe, testarPosicoes } from '../projeto/objetivo.ts'
 import { descreverAtivas } from '../projeto/textos.ts'
-import { MODELOS, projetoMusicMan, projetoPushPull } from './projetos.ts'
+import { MODELOS, projetoMusicMan, projetoObp1Passivo, projetoPushPull } from './projetos.ts'
 
 const soa = (p: Projeto) => testarPosicoes(p).map((l) => descreverAtivas(p.pecas, l.resultado.bobinas))
 
@@ -20,6 +20,9 @@ const ESPERADO: Record<string, string[]> = {
   PJ: ['Ponte + Braço', 'Ponte', 'Braço'],
   'Dois soapbars': ['Ponte + Braço', 'Ponte', 'Braço'],
   'Music Man passivo': ['Captador', 'Captador'],
+  'Aguilar OBP-1': ['Captador'],
+  'Aguilar OBP-1 com chave passiva': ['Captador', 'Captador'],
+  'Aguilar OBP-3': ['Captador', 'Captador'],
   'Piezo de rastilho': ['Piezo'],
   'Piezo de 3 discos': ['Piezo'],
   'Captador de boca com volume': ['Captador de boca'],
@@ -32,7 +35,9 @@ describe.each(MODELOS.map((m) => [m.nome, m.criar()] as const))('modelo %s', (no
     for (const l of testarPosicoes(p)) {
       expect(l.faltas).toEqual([])
       // Piezo direto no jack: o multímetro não lê nada, e o programa avisa que é normal.
-      expect(l.resultado.diagnosticos.map((d) => d.codigo)).toEqual(nome.startsWith('Piezo') ? ['piezo-sem-leitura'] : [])
+      expect(l.resultado.diagnosticos.map((d) => d.codigo)).toEqual(
+        nome.startsWith('Piezo') ? ['piezo-sem-leitura'] : l.resultado.ativo ? ['preamp-sem-leitura'] : [],
+      )
     }
   })
 
@@ -41,7 +46,7 @@ describe.each(MODELOS.map((m) => [m.nome, m.criar()] as const))('modelo %s', (no
       const r = testar(circuitoDe(p), { giros: { [v.id]: 0 } })
       // Na posição 1 da Les Paul, o volume do braço não participa. No baixo de dois volumes, o outro captador segue soando.
       const cala = v.id !== 'volume-braco' && comandoDe(p).por !== 'volumes'
-      expect(r.diagnosticos.map((d) => d.codigo)).toEqual(cala ? ['volume-fechado'] : [])
+      expect(r.diagnosticos.map((d) => d.codigo)).toEqual([...(r.ativo ? ['preamp-sem-leitura'] : []), ...(cala ? ['volume-fechado'] : [])])
     }
     expect(lerProjeto(gravarProjeto(p))).toEqual(p)
   })
@@ -89,6 +94,15 @@ describe.each(MODELOS.map((m) => [m.nome, m.criar()] as const))('modelo %s', (no
       )
       expect(juntos).toEqual([])
     }
+  })
+})
+
+describe('OBP-1 com chave passiva', () => {
+  it('na posição 2 a leitura em kΩ volta', () => {
+    const [ativa, passiva] = testarPosicoes(projetoObp1Passivo())
+    expect(ativa!.resultado).toMatchObject({ ativo: true, leitura: null })
+    expect(passiva!.resultado.ativo).toBe(false)
+    expect(passiva!.resultado.leitura).toBeGreaterThan(5000)
   })
 })
 

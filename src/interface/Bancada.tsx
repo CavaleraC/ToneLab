@@ -88,7 +88,7 @@ export function Bancada({ aoSelecionar, aoSoltarPeca, nova }: Props) {
         sourceHandle: f.de,
         target: pecaDoTerminal(f.para),
         targetHandle: f.para,
-        data: { cor: f.cor },
+        data: { cor: f.cor, listra: f.listra },
         selected: marcadas.has(f.id),
       }))
     })

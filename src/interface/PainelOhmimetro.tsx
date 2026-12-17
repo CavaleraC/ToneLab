@@ -108,6 +108,9 @@ export function PainelOhmimetro() {
       <p className="pt-1 text-xs opacity-80">
         Mede com a guitarra montada, do jeito que a chave e os botões estão. Capacitor e piezo aparecem como abertos.
       </p>
+      {pecas.some((p) => p.tipo === 'bateria') && (
+        <p className="pt-1 text-xs opacity-80">Na guitarra de verdade, tire a bateria antes de medir. O preamp por dentro aparece como aberto.</p>
+      )}
     </section>
   )
 }

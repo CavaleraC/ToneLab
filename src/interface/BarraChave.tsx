@@ -1,7 +1,7 @@
 import type { ResultadoTeste } from '../motor/tipos.ts'
 import { useLoja } from '../projeto/loja.ts'
 import { ehAuxiliar, ehPushPull } from '../projeto/objetivo.ts'
-import { descreverAtivas, formatarOhms } from '../projeto/textos.ts'
+import { descreverAtivas, formatarLeitura } from '../projeto/textos.ts'
 import { DialogoObjetivo } from './DialogoObjetivo.tsx'
 import { Giro } from './Giro.tsx'
 import { useTeste } from './teste.tsx'
@@ -60,7 +60,7 @@ export function BarraChave() {
               {comando.por === 'volumes' && <strong className="text-[13px] leading-tight">{comando.linhas[l.numero - 1]?.rotulo}</strong>}
               <span className="text-sm">
                 {porChave && <strong className="mr-1.5 text-base">{l.numero}</strong>}
-                {formatarOhms(l.resultado.leitura)}
+                {formatarLeitura(l.resultado)}
               </span>
               <span className="text-[13px] leading-tight text-balance">
                 {descreverAtivas(pecas, l.resultado.bobinas, soOsQueMudam(l.resultado.unioes))}

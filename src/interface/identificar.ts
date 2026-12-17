@@ -1,4 +1,4 @@
-import { DIELETRICOS, modeloPelaFonte } from '../catalogo/pecas.ts'
+import { DIELETRICOS, modeloPelaFonte, resumirPreamp } from '../catalogo/pecas.ts'
 import type { Captador, Chave, Peca } from '../motor/tipos.ts'
 import { cordasDe, ehPiezo, FORMATOS, formatoDe, instrumentoDoFormato } from '../projeto/formatos.ts'
 import { formatarCapacitancia, formatarResistencia, valorDoCaptador } from '../projeto/textos.ts'
@@ -56,7 +56,13 @@ export function identificar(p: Peca): { tipo: string; variacao: string } {
     case 'resistor':
       return { tipo: 'Resistor', variacao: formatarResistencia(p.resistencia) }
     case 'jack':
-      return { tipo: 'Jack', variacao: 'Mono, 2 terminais: ponta e manga' }
+      return p.estereo
+        ? { tipo: 'Jack estéreo', variacao: '3 terminais: ponta, anel e manga' }
+        : { tipo: 'Jack', variacao: 'Mono, 2 terminais: ponta e manga' }
+    case 'bateria':
+      return { tipo: 'Bateria', variacao: p.tensao === 18 ? '18 V: duas de 9 V em série' : '9 V' }
+    case 'preamp':
+      return { tipo: 'Preamp', variacao: `${p.modelo ?? p.marca ?? 'Modelo não informado'}. ${resumirPreamp(p)}` }
     case 'ponto':
       if (p.formato === 'ponte') return { tipo: 'Ponte das cordas', variacao: `${cordasDe(p)} cordas, ligada ao terra` }
       return p.aterramento

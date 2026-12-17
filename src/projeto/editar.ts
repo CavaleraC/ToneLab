@@ -1,7 +1,7 @@
 import type { ItemCatalogo } from '../catalogo/pecas.ts'
 import { terminaisDe } from '../motor/testar.ts'
-import type { Peca, Potenciometro } from '../motor/tipos.ts'
-import type { CorDeFio, Projeto } from './esquema.ts'
+import type { Jack, Peca, Potenciometro } from '../motor/tipos.ts'
+import { lerCorDeFio, type CorDeFio, type Projeto } from './esquema.ts'
 
 /** Funções puras: recebem um projeto e devolvem outro, ou o mesmo se nada muda. */
 
@@ -70,26 +70,36 @@ export function podeLigar(p: Projeto, de: string, para: string, ignorar?: string
   )
 }
 
-/** Cor do primeiro fio de captador com cor informada. */
-export function corDoCaptador(p: Pick<Projeto, 'pecas'>, terminais: string[]): CorDeFio | undefined {
+type Cor = NonNullable<ReturnType<typeof lerCorDeFio>>
+
+/** Cor do primeiro fio de captador ou de preamp com cor informada. */
+export function corDoCaptador(p: Pick<Projeto, 'pecas'>, terminais: string[]): Cor | undefined {
   for (const t of terminais) {
     // Malha nua, cor de metal.
-    if (t.endsWith('.shield')) return 'cinza'
+    if (t.endsWith('.shield')) return { cor: 'cinza' }
     const c = p.pecas.find((x) => x.id === pecaDoTerminal(t))
-    const cor = c?.tipo === 'captador' ? c.cores?.[t.slice(c.id.length + 1)] : undefined
-    if (cor) return cor as CorDeFio
+    const cor = c?.tipo === 'captador' || c?.tipo === 'preamp' ? c.cores?.[t.slice(c.id.length + 1)] : undefined
+    const lida = cor && lerCorDeFio(cor)
+    if (lida) return lida
   }
   return undefined
 }
 
-/** Cor do fio do captador, se conhecida. Senão, preto no aterramento e vermelho no resto. */
-export function corInicial(p: Pick<Projeto, 'pecas'>, terminais: string[]): CorDeFio {
+/** Cor do fio que já vem na peça, se conhecida. Senão, preto no terra e no − da bateria, e vermelho no resto. */
+export function corInicial(p: Pick<Projeto, 'pecas'>, terminais: string[]): Cor {
   const conhecida = corDoCaptador(p, terminais)
   if (conhecida) return conhecida
   const terra = terminais.some(
-    (t) => t.endsWith('.manga') || p.pecas.some((x) => x.tipo === 'ponto' && x.aterramento && x.id === t),
+    (t) =>
+      t.endsWith('.manga') ||
+      p.pecas.some(
+        (x) =>
+          (x.tipo === 'ponto' && x.aterramento && x.id === t) ||
+          (x.tipo === 'bateria' && t === `${x.id}.menos`) ||
+          (x.tipo === 'preamp' && t === `${x.id}.terra`),
+      ),
   )
-  return terra ? 'preto' : 'vermelho'
+  return { cor: terra ? 'preto' : 'vermelho' }
 }
 
 export function ligar(p: Projeto, de: string, para: string): Projeto {
@@ -97,7 +107,7 @@ export function ligar(p: Projeto, de: string, para: string): Projeto {
   const ids = p.fios.map((f) => f.id)
   let n = 1
   while (ids.includes(`fio-${n}`)) n++
-  return { ...p, fios: [...p.fios, { id: `fio-${n}`, de, para, cor: corInicial(p, [de, para]) }] }
+  return { ...p, fios: [...p.fios, { id: `fio-${n}`, de, para, ...corInicial(p, [de, para]) }] }
 }
 
 export function religar(p: Projeto, id: string, de: string, para: string): Projeto {
@@ -106,10 +116,24 @@ export function religar(p: Projeto, id: string, de: string, para: string): Proje
   return { ...p, fios: p.fios.map((f) => (f.id === id ? { ...f, de, para } : f)) }
 }
 
+/** A cor escolhida é lisa: a listra só vem do fio do preamp. */
 export const pintarFio = (p: Projeto, id: string, cor: CorDeFio): Projeto => ({
   ...p,
-  fios: p.fios.map((f) => (f.id === id ? { ...f, cor } : f)),
+  fios: p.fios.map((f) => (f.id === id ? { id, de: f.de, para: f.para, cor } : f)),
 })
+
+const semOsPerdidos = (p: Projeto, antes: Peca, depois: Peca): Projeto => {
+  const perdidos = terminaisDe(antes).filter((t) => !terminaisDe(depois).includes(t))
+  return { ...p, fios: p.fios.filter((f) => !perdidos.includes(f.de) && !perdidos.includes(f.para)) }
+}
+
+/** Mono ou estéreo. Ao voltar a mono, os fios do anel saem junto. */
+export function mudarJack(p: Projeto, id: string, estereo: boolean): Projeto {
+  const atual = p.pecas.find((x) => x.id === id)
+  if (atual?.tipo !== 'jack' || !!atual.estereo === estereo) return p
+  const nova: Jack = { tipo: 'jack', id, nome: atual.nome, ...(estereo && { estereo }) }
+  return trocarPeca(semOsPerdidos(p, atual, nova), nova)
+}
 
 /** Põe ou tira a chave push-pull de um potenciômetro. Ao tirar, os fios dela saem junto. */
 export function mudarPushPull(p: Projeto, id: string, pushPull: Potenciometro['pushPull']): Projeto {
@@ -117,11 +141,9 @@ export function mudarPushPull(p: Projeto, id: string, pushPull: Potenciometro['p
   if (atual?.tipo !== 'potenciometro') return p
   const { pushPull: _antes, ...resto } = atual
   const nova: Peca = pushPull ? { ...resto, pushPull } : resto
-  const perdidos = terminaisDe(atual).filter((t) => !terminaisDe(nova).includes(t))
-  const semFios = { ...p, fios: p.fios.filter((f) => !perdidos.includes(f.de) && !perdidos.includes(f.para)) }
   const { [id]: _, ...chaves } = p.estado.chaves
   return {
-    ...trocarPeca(semFios, nova),
+    ...trocarPeca(semOsPerdidos(p, atual, nova), nova),
     estado: { ...p.estado, chaves },
     objetivo: !pushPull && p.objetivo?.chave === id ? null : p.objetivo,
   }

@@ -172,11 +172,29 @@ No teste, o piezo é uma fonte em série com um capacitor: gera sinal, mas não 
 
 O volume de 250 kΩ do modelo com captador de boca segue o uso comum com singles.
 
+## Preamps (fase 4.6)
+
+Manuais fornecidos pelo usuário, em `referencias/Preamp` (fora do git). Todos os dados são do fabricante.
+
+| Preamp | Alimentação | Fios e controles | Fonte |
+|---|---|---|---|
+| Aguilar OBP-1 | 18 V | Azul entrada, verde saída, preto terra, vermelho +. Graves 25 kΩ áudio: violeta no 1, laranja no 2, 3 vazio. Agudos 25 kΩ áudio: laranja, branco, cinza | Diagrama OBP-1, página 1 |
+| Aguilar OBP-3 | 18 V | Mesmas quatro cores. Três pots de 50 kΩ linear. Chave dos médios: fechada 400 Hz, aberta 800 Hz | Diagrama OBP-3, página 1 |
+| EMG BQC | 18 V recomendado, 9 V funciona, máximo 27 V | Branco sinal, vermelho +, preto terra. Entrada 1 MΩ, saída 2 kΩ. Controles montados | Manual 0230-0203K |
+| EMG B125 | 9 ou 18 V | Duas entradas, captador passivo ou ativo. Balanço montado | Manual BQC-HZ 0230-0215 |
+
+- O negativo da bateria vai ao anel do jack estéreo. O plugue une o anel à manga e liga o preamp.
+- Os dois fios laranja do OBP-1 são o mesmo ponto. O valor do volume depende do captador; os modelos usam 250 kΩ, aproximado.
+- Os diagramas mostram os potenciômetros por trás. Os números dos terminais não mudam.
+- No modo passivo do OBP-1, o preamp continua gastando a bateria com o cabo ligado.
+- A Aguilar não diz se a entrada aceita captador ativo: fica "não informado".
+- No motor, o preamp usa 1 MΩ na entrada e 2 kΩ na saída, do BQC, só para saber se o sinal passa. Ganho e frequência ficam para a fase do som.
+
 ## Lacunas
 
 | Item | Situação |
 |---|---|
-| EMG | O manual recusou o acesso (erro 403). Ativos são baixa prioridade |
+| Captadores EMG ativos | Os manuais dos controles foram lidos. Faltam os dos captadores |
 | Ibanez VLX91 | Sem esquema oficial. Em fórum: 4 polos, 5 posições |
 | Malagoli Custom 54 e 84 | Nada encontrado no [site da marca](https://www.malagoli.com.br/esquemas), que usa imagens |
 | Chave comum de 5 posições | Contatos deduzidos do diagrama da DiMarzio; falta datasheet |

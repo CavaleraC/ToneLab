@@ -3,8 +3,10 @@ import { Popover } from '@base-ui/react/popover'
 import { useState, type DragEvent } from 'react'
 import {
   ehCaptador,
+  ehJack,
   familiasDe,
   GRUPOS,
+  itemPreampProprio,
   itemProprio,
   itensDa,
   type Familia,
@@ -13,8 +15,9 @@ import {
 import { useCadastro } from '../projeto/cadastro.ts'
 import { INSTRUMENTOS, type Instrumento } from '../projeto/formatos.ts'
 import { useLoja } from '../projeto/loja.ts'
+import { usePreamps } from '../projeto/preamps.ts'
 import { TIPO_ARRASTE } from './Bancada.tsx'
-import { cadastrar, duplicar, duplicarDoCatalogo, editarCaptador, excluir } from './cadastrar.ts'
+import { cadastrarCaptador, cadastrarPreamp, meusCaptadores, meusPreamps } from './cadastrar.ts'
 import { Miniatura } from './Desenho.tsx'
 import { itemDeMenu, popupDeMenu } from './estilos.ts'
 import { Opcoes } from './Opcoes.tsx'
@@ -91,7 +94,7 @@ function EscolhaDoInstrumento() {
 function Direto({ familia, aoAdicionar }: Props & { familia: Familia }) {
   const item = itensDa(familia)[0]!
   const temJack = useLoja((s) => s.projeto.pecas.some((p) => p.tipo === 'jack'))
-  const indisponivel = item.chave === 'jack' && temJack
+  const indisponivel = ehJack(familia) && temJack
   return (
     <button
       type="button"
@@ -111,9 +114,30 @@ function Direto({ familia, aoAdicionar }: Props & { familia: Familia }) {
 function Escolha({ familia: f, aoAdicionar }: Props & { familia: Familia }) {
   const [aberta, setAberta] = useState(false)
   const [arrastando, setArrastando] = useState(false)
-  const proprios = useCadastro((s) => s.captadores)
+  const captadores = useCadastro((s) => s.itens)
+  const preamps = usePreamps((s) => s.itens)
   const itens = itensDa(f)
-  const captador = ehCaptador(f)
+  const acoesDe = <T,>(c: T, a: { editar: (c: T) => void; duplicar: (c: T) => void; excluir: (c: T) => void }): Acao[] => [
+    { rotulo: 'Editar', fazer: () => a.editar(c) },
+    { rotulo: 'Duplicar', fazer: () => a.duplicar(c) },
+    { rotulo: 'Excluir', fazer: () => a.excluir(c), fica: true },
+  ]
+  /** Famílias que a pessoa pode aumentar. */
+  const cadastro = ehCaptador(f)
+    ? {
+        titulo: 'Meus captadores',
+        copiar: meusCaptadores.duplicarDoCatalogo,
+        cadastrar: () => cadastrarCaptador(f.id),
+        meus: captadores.filter((c) => c.formato === f.id).map((c) => ({ item: itemProprio(c), acoes: acoesDe(c, meusCaptadores) })),
+      }
+    : f.id === 'preamp'
+      ? {
+          titulo: 'Meus preamps',
+          copiar: meusPreamps.duplicarDoCatalogo,
+          cadastrar: cadastrarPreamp,
+          meus: preamps.map((p) => ({ item: itemPreampProprio(p), acoes: acoesDe(p, meusPreamps) })),
+        }
+      : null
 
   const opcao = (i: ItemCatalogo, acoes: Acao[]) => (
     <Opcao
@@ -166,29 +190,19 @@ function Escolha({ familia: f, aoAdicionar }: Props & { familia: Familia }) {
             <Popover.Title className="px-2 pt-1 pb-1.5 text-sm font-semibold">{f.nome}</Popover.Title>
             <ul>
               {itens.map((i) =>
-                opcao(i, captador ? [{ rotulo: 'Duplicar e ajustar', fazer: () => duplicarDoCatalogo(i.chave) }] : []),
+                opcao(i, cadastro ? [{ rotulo: 'Duplicar e ajustar', fazer: () => cadastro.copiar(i.chave) }] : []),
               )}
             </ul>
-            {captador && (
+            {cadastro && (
               <div className="mt-1.5 border-t border-baquelite/20 pt-2">
-                <h3 className="px-2 pb-1 text-sm font-semibold">Meus captadores</h3>
-                <ul>
-                  {proprios
-                    .filter((c) => c.formato === f.id)
-                    .map((c) =>
-                      opcao(itemProprio(c), [
-                        { rotulo: 'Editar', fazer: () => editarCaptador(c) },
-                        { rotulo: 'Duplicar', fazer: () => duplicar(c) },
-                        { rotulo: 'Excluir', fazer: () => excluir(c), fica: true },
-                      ]),
-                    )}
-                </ul>
+                <h3 className="px-2 pb-1 text-sm font-semibold">{cadastro.titulo}</h3>
+                <ul>{cadastro.meus.map((m) => opcao(m.item, m.acoes))}</ul>
                 <button
                   type="button"
                   className="botao mt-1 w-full"
                   onClick={() => {
                     setAberta(false)
-                    cadastrar(f.id)
+                    cadastro.cadastrar()
                   }}
                 >
                   Cadastrar {f.nome}

@@ -1,5 +1,5 @@
 import { terminaisDe } from '../motor/testar.ts'
-import type { Chave, Contatos, Peca } from '../motor/tipos.ts'
+import type { Chave, Contatos, Peca, Preamp } from '../motor/tipos.ts'
 import type { Projeto } from '../projeto/esquema.ts'
 import { pecaDoTerminal } from '../projeto/editar.ts'
 import { rotear, type Caixa, type Ponto } from './rotas.ts'
@@ -111,10 +111,20 @@ function deFrente(peca: Peca): Medidas {
     case 'resistor':
       return pernas(110, 92, [14, 96])
     case 'jack':
+      if (peca.estereo) {
+        return fila(140, 108, ['ponta', 'anel', 'manga'].map((n, i) => [`${peca.id}.${n}`, 28 + i * 42, n]))
+      }
       return fila(110, 108, [
         [`${peca.id}.ponta`, 32, 'ponta'],
         [`${peca.id}.manga`, 78, 'manga'],
       ])
+    case 'bateria':
+      return fila(110, 96, [
+        [`${peca.id}.mais`, 32, '+'],
+        [`${peca.id}.menos`, 78, '−'],
+      ])
+    case 'preamp':
+      return preamp(peca, fila)
     case 'ponto': {
       const w = peca.formato === 'ponte' ? 170 : peca.aterramento ? 160 : 80
       return {
@@ -133,6 +143,28 @@ function deFrente(peca: Peca): Medidas {
       lugares: ['a', 'b'].map((n, i) => ({ terminal: `${peca.id}.${n}`, x: xs[i]!, y, rotulo: n, largura: 6 })),
     }
   }
+}
+
+const ROTULOS: Record<string, string> = { entrada: 'entrada', entrada1: 'entr. 1', entrada2: 'entr. 2', saida: 'saída', terra: 'terra', mais: '+' }
+
+/** Sinal e energia primeiro, depois os fios de cada controle, juntos. Os da placa são botões no corpo. */
+function preamp(peca: Preamp, fila: (w: number, base: number, pinos: [string, number, string][]) => Medidas): Medidas {
+  const doPreamp = (t: string) => t.slice(peca.id.length + 1)
+  let x = 34
+  let grupo = ''
+  const pinos = terminaisDe(peca).map((t, i): [string, number, string] => {
+    const [inicio = '', ponta] = doPreamp(t).split('.')
+    const agora = ponta ? inicio : ''
+    if (i > 0) x += agora === '' ? 50 : agora === grupo ? 30 : 52
+    grupo = agora
+    return [t, x, ponta ?? ROTULOS[inicio] ?? inicio]
+  })
+  const placa = peca.controles.filter((c) => c.tipo === 'placa').length
+  const w = Math.max(x + 34, placa * 84 + 20)
+  // A caixa larga por causa dos botões deixa os pinos no centro.
+  const sobra = (w - x - 34) / 2
+  const base = 56 + (placa > 0 ? 70 : 0) + (grupo ? 24 : 0)
+  return fila(w, Math.max(base, 96), pinos.map(([t, px, r]) => [t, px + sobra, r]))
 }
 
 /** Como no diagrama da fonte: em cada fila, A0 A5…A1 e B5…B1 B0. A e B em cima, C e D embaixo. */
@@ -189,6 +221,8 @@ const INICIO: Record<Peca['tipo'], Ponto> = {
   capacitor: { x: 0, y: 560 },
   resistor: { x: 0, y: 560 },
   jack: { x: 880, y: 270 },
+  preamp: { x: 0, y: 560 },
+  bateria: { x: 880, y: 560 },
   ponto: { x: 340, y: 560 },
 }
 /** Espaço para os fios passarem. */

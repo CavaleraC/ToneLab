@@ -10,6 +10,9 @@ export const TINTA: Record<CorDeFio, string> = {
   azul: '#2c5fa8',
   amarelo: '#e0b63a',
   cinza: '#969e9a',
+  laranja: '#dd7a2e',
+  violeta: '#7a4a9a',
+  marrom: '#744a2a',
 }
 
 /** Corpo do capacitor e o texto que se lê sobre ele. */
@@ -28,3 +31,7 @@ export function corDoCapacitor(c: Capacitor): CorDeCapacitor | undefined {
   if (c.cor && c.cor in CAPACITOR) return c.cor as CorDeCapacitor
   return c.dieletrico && ({ ceramico: 'laranja', 'papel-oleo': 'azul' } as const)[c.dieletrico]
 }
+
+/** Amostra de um fio, metade de cada cor se tiver listra. */
+export const amostraDoFio = (f: { cor: CorDeFio; listra?: CorDeFio | undefined }): string =>
+  f.listra ? `linear-gradient(135deg, ${TINTA[f.cor]} 50%, ${TINTA[f.listra]} 50%)` : TINTA[f.cor]

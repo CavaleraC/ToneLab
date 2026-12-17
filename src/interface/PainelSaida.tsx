@@ -1,5 +1,5 @@
 import { useLoja } from '../projeto/loja.ts'
-import { descreverAtivas, formatarOhms } from '../projeto/textos.ts'
+import { descreverAtivas, formatarLeitura } from '../projeto/textos.ts'
 import type { Selecao } from './Bancada.tsx'
 import { useOhmimetro } from './ohmimetro.ts'
 import { PainelOhmimetro } from './PainelOhmimetro.tsx'
@@ -26,7 +26,7 @@ export function PainelSaida({ selecao, aoMostrar }: Props) {
         {resultado && v ? (
           <>
             <output className="block text-[40px] leading-tight font-semibold whitespace-nowrap">
-              {formatarOhms(resultado.leitura)}
+              {formatarLeitura(resultado)}
             </output>
             <p className="text-base">{descreverAtivas(pecas, resultado.bobinas, resultado.unioes)}</p>
             <p

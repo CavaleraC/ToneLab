@@ -4,8 +4,9 @@ import { toast, Toaster } from 'sonner'
 import { acharItem } from './catalogo/pecas.ts'
 import { Bancada, type Selecao } from './interface/Bancada.tsx'
 import { BarraChave } from './interface/BarraChave.tsx'
-import { fecharEdicao, guardar, useEdicao } from './interface/cadastrar.ts'
+import { meusCaptadores, meusPreamps } from './interface/cadastrar.ts'
 import { DialogoCaptador } from './interface/DialogoCaptador.tsx'
+import { DialogoPreamp } from './interface/DialogoPreamp.tsx'
 import { lugarLivre, medidas } from './interface/medidas.ts'
 import { useOhmimetro } from './interface/ohmimetro.ts'
 import { PainelPecas } from './interface/PainelPecas.tsx'
@@ -58,7 +59,8 @@ function Tela({ problema }: { problema: Problema }) {
   const [nova, setNova] = useState<{ id: string } | null>(null)
   const area = useRef<HTMLDivElement>(null)
   const { fitView, screenToFlowPosition, setNodes } = useReactFlow()
-  const edicao = useEdicao((s) => s.edicao)
+  const edicao = meusCaptadores.useEdicao((s) => s.edicao)
+  const preamp = meusPreamps.useEdicao((s) => s.edicao)
   const pecasMedidas = useNodesInitialized()
   const documento = useLoja((s) => s.documento)
   const jaEnquadrou = useRef(false)
@@ -205,8 +207,14 @@ function Tela({ problema }: { problema: Problema }) {
       <DialogoCaptador
         inicial={edicao?.inicial ?? null}
         titulo={edicao?.titulo ?? ''}
-        aoFechar={fecharEdicao}
-        aoGuardar={guardar}
+        aoFechar={meusCaptadores.fechar}
+        aoGuardar={meusCaptadores.guardar}
+      />
+      <DialogoPreamp
+        inicial={preamp?.inicial ?? null}
+        titulo={preamp?.titulo ?? ''}
+        aoFechar={meusPreamps.fechar}
+        aoGuardar={meusPreamps.guardar}
       />
     </div>
   )

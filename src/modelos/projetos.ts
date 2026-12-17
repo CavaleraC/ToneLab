@@ -1,4 +1,5 @@
-import { captadorDoCatalogo } from '../catalogo/pecas.ts'
+import { acharItem, captadorDoCatalogo } from '../catalogo/pecas.ts'
+import { preampDoCatalogo } from '../catalogo/preamps.ts'
 import { terminaisDe } from '../motor/testar.ts'
 import type { Origem, Peca } from '../motor/tipos.ts'
 import { corDoCaptador, corInicial } from '../projeto/editar.ts'
@@ -85,8 +86,8 @@ function montar(nome: string, lugares: Lugar[], fios: Par[], objetivo: Projeto['
     posicoes: Object.fromEntries(lugares.map(([p, x, y]) => [p.id, { x, y }])),
     fios: [...fios, ...shields].map(([de, para], i) => {
       const inicial = corInicial({ pecas }, [de, para])
-      const cor = corDoCaptador({ pecas }, [de, para]) ?? (inicial === 'vermelho' ? 'amarelo' : inicial)
-      return { id: `fio-${i + 1}`, de, para, cor }
+      const cor = corDoCaptador({ pecas }, [de, para]) ?? (inicial.cor === 'vermelho' ? { cor: 'amarelo' as const } : inicial)
+      return { id: `fio-${i + 1}`, de, para, ...cor }
     }),
     estado: { chaves: {}, giros: {} },
     objetivo,
@@ -387,6 +388,80 @@ export const projetoMusicMan = (): Projeto =>
     { chave: 'toggle', linhas: [{ captador: 2 }, { captador: 2 }] },
   )
 
+// ---------------------------------------------------------------- baixo com preamp
+
+const doCatalogo = (chave: string, id: string, nome: string): Peca => acharItem(chave)!.criar(id, nome)
+const jackEstereo: Peca = { tipo: 'jack', id: 'jack', nome: 'Jack', estereo: true }
+/** O manual deixa o valor por conta do captador. */
+const volumeDoPreamp: Peca = { ...(potDeBaixo('volume', 'Volume', 'volume') as Extract<Peca, { tipo: 'potenciometro' }>), origem: com250 }
+const precision = captadorDoCatalogo("Fender Pure Vintage '63 P", 'captador', 'Captador')
+
+/** Energia, terras e controles do OBP-1. Diagrama do fabricante, página 1. */
+const FIOS_DO_OBP1: Par[] = [
+  ['preamp.graves.1', 'graves.1'], ['preamp.graves.2', 'graves.2'],
+  ['preamp.agudos.1', 'agudos.1'], ['preamp.agudos.2', 'agudos.2'], ['preamp.agudos.3', 'agudos.3'],
+  ['preamp.mais', 'bateria.mais'], ['bateria.menos', 'jack.anel'],
+  ['preamp.terra', 'terra'], ['captador.b.menos', 'terra'], ['volume.1', 'terra'], ['jack.manga', 'terra'],
+  ['captador.a.mais', 'volume.2'],
+]
+const pecasDoObp1 = (dx: number): Lugar[] => [
+  [precision, 0, 0],
+  [preampDoCatalogo('Aguilar OBP-1', 'preamp', 'Preamp'), 360, 0],
+  [volumeDoPreamp, 0, 290],
+  [doCatalogo('controle-25', 'graves', 'Graves'), 190 + dx, 290],
+  [doCatalogo('controle-25', 'agudos', 'Agudos'), 380 + dx, 290],
+  [doCatalogo('bateria-18', 'bateria', 'Bateria'), 570 + dx, 290],
+  [ponteDeBaixo, 190, 590],
+  [jackEstereo, 570 + dx, 570],
+]
+
+export const projetoObp1 = (): Projeto =>
+  montar(
+    'Baixo com Aguilar OBP-1',
+    pecasDoObp1(0),
+    [...FIOS_DO_OBP1, ['volume.3', 'preamp.entrada'], ['preamp.saida', 'jack.ponta']],
+    { chave: ':unica', linhas: [{ captador: 2 }] },
+  )
+
+/** Chave do diagrama do fabricante. 1: passa pelo preamp. 2: do volume direto ao jack, com a entrada no terra. */
+export const projetoObp1Passivo = (): Projeto =>
+  montar(
+    'Baixo com OBP-1 e chave passiva',
+    [...pecasDoObp1(260), [miniToggle('toggle', 'Ativo e passivo'), 190, 290]],
+    [
+      ...FIOS_DO_OBP1,
+      ['toggle.A0', 'preamp.entrada'], ['toggle.A1', 'volume.3'], ['toggle.A2', 'terra'],
+      ['toggle.B0', 'jack.ponta'], ['toggle.B1', 'preamp.saida'], ['toggle.B2', 'volume.3'],
+    ],
+    { chave: 'toggle', linhas: [{ captador: 2 }, { captador: 2 }] },
+  )
+
+/** Um captador só: o diagrama manda tirar o blend e ligar o captador direto no volume. */
+export const projetoObp3 = (): Projeto =>
+  montar(
+    'Baixo com Aguilar OBP-3',
+    [
+      [precision, 0, 0],
+      [preampDoCatalogo('Aguilar OBP-3', 'preamp', 'Preamp'), 340, 0],
+      [volumeDoPreamp, 0, 290],
+      [doCatalogo('controle-50', 'graves', 'Graves'), 190, 290],
+      [doCatalogo('controle-50', 'medios', 'Médios'), 380, 290],
+      [doCatalogo('controle-50', 'agudos', 'Agudos'), 570, 290],
+      [miniToggle('freq', '400 e 800 Hz'), 760, 290],
+      [ponteDeBaixo, 100, 610],
+      [doCatalogo('bateria-18', 'bateria', 'Bateria'), 570, 600],
+      [jackEstereo, 790, 590],
+    ],
+    [
+      ['captador.a.mais', 'volume.3'], ['captador.b.menos', 'terra'], ['volume.1', 'terra'], ['volume.2', 'preamp.entrada'],
+      ['preamp.saida', 'jack.ponta'], ['preamp.terra', 'terra'], ['jack.manga', 'terra'],
+      ['preamp.mais', 'bateria.mais'], ['bateria.menos', 'jack.anel'],
+      ...['graves', 'medios', 'agudos'].flatMap((c) => ['1', '2', '3'].map((n): Par => [`preamp.${c}.${n}`, `${c}.${n}`])),
+      ['preamp.freq.a1', 'freq.A0'], ['preamp.freq.a2', 'freq.A1'], ['preamp.freq.b1', 'freq.B1'], ['preamp.freq.b2', 'freq.B0'],
+    ],
+    { chave: 'freq', linhas: [{ captador: 2 }, { captador: 2 }] },
+  )
+
 // ---------------------------------------------------------------- violão
 
 /** Sem volume: o piezo vai direto ao jack. Sem ponte das cordas no terra: a do violão é de madeira. */
@@ -439,6 +514,9 @@ const DE_BAIXO: Omit<Modelo, 'instrumento'>[] = [
   { nome: 'PJ', detalhe: 'Precision no braço, Jazz na ponte, 2 volumes', criar: projetoPj },
   { nome: 'Music Man passivo', detalhe: 'Paralelo ou série. O de fábrica é ativo', criar: projetoMusicMan },
   { nome: 'Dois soapbars', detalhe: '2 soapbars, 2 volumes e 1 tone', criar: projetoSoapbars },
+  { nome: 'Aguilar OBP-1', detalhe: 'Ativo: graves e agudos, 18 V', criar: projetoObp1 },
+  { nome: 'Aguilar OBP-1 com chave passiva', detalhe: 'Posição 1 ativa, posição 2 passiva', criar: projetoObp1Passivo },
+  { nome: 'Aguilar OBP-3', detalhe: 'Ativo: graves, médios e agudos, 18 V', criar: projetoObp3 },
 ]
 
 const DE_VIOLAO: Omit<Modelo, 'instrumento'>[] = [
