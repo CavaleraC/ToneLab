@@ -34,7 +34,7 @@ Você precisa de Windows e [Node.js](https://nodejs.org) 22.12 ou mais novo.
 | 📟 **Leitura no jack** | A resistência que o multímetro mostraria em cada posição |
 | 🔎 **Ohmímetro** | Mede entre dois pinos quaisquer. Você escolhe a ponta, vermelha ou preta, e move só ela |
 | 🩺 **Diagnóstico** | Avisa sobre circuito aberto, curto, terminal solto, terra solto, jack invertido e captador fora de fase |
-| 🎯 **Objetivo** | Você diz o que quer em cada posição e o programa marca o que já bate |
+| 🎯 **Objetivo** | Você diz o que quer em cada posição e o programa marca o que já bate e avisa o que falta |
 | 🔄 **Ver por trás** | Espelha as peças como quem solda as vê, sem mudar a ligação |
 | 🧲 **Meus captadores** | Cadastro próprio, com importação e exportação em arquivo |
 | 💾 **Projetos** | Salvamento automático no navegador e arquivos `.tonelab` para guardar ou enviar |

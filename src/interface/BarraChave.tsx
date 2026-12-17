@@ -78,8 +78,16 @@ export function BarraChave() {
   )
 }
 
+/** Check verde se a posição faz o que o objetivo pede; senão, o que falta. */
 function Objetivo({ faltas }: { faltas: string[] }) {
-  if (faltas.length === 0) return <span className="text-[13px] font-semibold">✔ Como pedido</span>
+  if (faltas.length === 0) {
+    return (
+      <svg viewBox="0 0 18 18" width={18} height={18} role="img" aria-label="Tudo certo" className="mt-0.5">
+        <circle cx={9} cy={9} r={9} className="fill-viva" />
+        <path d="M5 9.3L7.9 12.2L13 6.4" fill="none" className="stroke-camada" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    )
+  }
   return (
     <span className="text-[13px] leading-tight font-semibold text-balance">
       <span className="text-orange-drop">✘</span> {faltas.join('. ')}

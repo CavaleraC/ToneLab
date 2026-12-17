@@ -41,6 +41,16 @@ export function testarPosicoes(p: Projeto): LinhaPosicao[] {
   })
 }
 
+/** A ligação faz tudo o que o objetivo pede, sem nenhum aviso? `null` se não há objetivo para comparar. */
+export function tudoCerto(linhas: LinhaPosicao[]): boolean | null {
+  const pedidas = linhas.filter((l) => l.faltas)
+  if (pedidas.length === 0) return null
+  return (
+    pedidas.every((l) => l.faltas!.length === 0) &&
+    linhas.every((l) => l.resultado.diagnosticos.every((d) => d.gravidade === 'info'))
+  )
+}
+
 function comparar(p: Projeto, r: ResultadoTeste, desejado: Record<string, number>): string[] | null {
   const tem = contarAtivas(r.bobinas)
   const faltas: string[] = []

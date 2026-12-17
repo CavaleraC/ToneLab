@@ -13,7 +13,8 @@ import { PainelSaida } from './interface/PainelSaida.tsx'
 import { ProvedorDeTeste } from './interface/teste.tsx'
 import { Topo } from './interface/Topo.tsx'
 import { abrirArquivo, baixar, salvarArquivo } from './projeto/arquivo.ts'
-import { adicionarPeca, pecaDoTerminal, remover } from './projeto/editar.ts'
+import { excluir } from './interface/avisar.ts'
+import { adicionarPeca, pecaDoTerminal } from './projeto/editar.ts'
 import { ErroDeArquivo, type Projeto } from './projeto/esquema.ts'
 import { useLoja } from './projeto/loja.ts'
 import { chavePrincipal } from './projeto/objetivo.ts'
@@ -184,7 +185,7 @@ function Tela({ problema }: { problema: Problema }) {
         aoAbrir={() => void abrir()}
         aoSalvar={() => void salvar()}
         aoAdicionar={(chave) => adicionar(chave)}
-        aoExcluir={() => editar((p) => remover(p, selecao.pecas, selecao.fios))}
+        aoExcluir={() => excluir(selecao.pecas, selecao.fios)}
         aoSelecionarTudo={selecionarTudo}
         aoVerTudo={verTudo}
       />

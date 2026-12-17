@@ -13,7 +13,8 @@ import {
 } from '@xyflow/react'
 import { useCallback, useEffect, useMemo, useRef, type DragEvent } from 'react'
 import { acharItem } from '../catalogo/pecas.ts'
-import { ligar, moverPecas, pecaDoTerminal, podeLigar, religar, remover } from '../projeto/editar.ts'
+import { excluir } from './avisar.ts'
+import { ligar, moverPecas, pecaDoTerminal, podeLigar, religar } from '../projeto/editar.ts'
 import { useLoja } from '../projeto/loja.ts'
 import { Fio, FioSolto, Rotas, type ArestaFio } from './Fio.tsx'
 import { rotasDe } from './medidas.ts'
@@ -151,7 +152,7 @@ export function Bancada({ aoSelecionar, aoSoltarPeca, nova }: Props) {
       }}
       // Quem apaga é a loja, para poder desfazer.
       onBeforeDelete={async ({ nodes, edges }) => {
-        editar((p) => remover(p, nodes.map((n) => n.id), edges.map((a) => a.id)))
+        excluir(nodes.map((n) => n.id), edges.map((a) => a.id))
         return false
       }}
       onDragOver={(e) => {

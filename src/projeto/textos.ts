@@ -1,4 +1,5 @@
 import type { BobinaTestada, Peca } from '../motor/tipos.ts'
+import type { Projeto } from './esquema.ts'
 
 const decimal = (n: number) => n.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
@@ -48,4 +49,21 @@ export function lerNumero(texto: string): number | null {
   if (!/^\d*\.?\d+$/.test(t)) return null
   const n = Number(t)
   return n >= 1e-6 && n <= 1e6 ? n : null
+}
+
+const quantosFios = (n: number) => (n === 1 ? '1 fio' : `${n} fios`)
+
+/** `null` se só fios saíram: isso já se vê na bancada. */
+export function resumirExclusao(antes: Projeto, depois: Projeto): string | null {
+  const pecas = antes.pecas.filter((x) => !depois.pecas.includes(x))
+  if (pecas.length === 0) return null
+  const fios = antes.fios.length - depois.fios.length
+  const nome = pecas.length === 1 ? `Excluído: ${pecas[0]!.nome}` : `Excluídas: ${pecas.length} peças`
+  return fios > 0 ? `${nome}, com ${quantosFios(fios)}` : nome
+}
+
+/** `null` se a troca não soltou nenhum fio. */
+export function resumirFiosSoltos(antes: Projeto, depois: Projeto): string | null {
+  const fios = antes.fios.length - depois.fios.length
+  return fios > 0 ? `Push-pull retirado, com ${quantosFios(fios)}` : null
 }

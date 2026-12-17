@@ -1,9 +1,10 @@
-import { createContext, useContext, useMemo, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useMemo, useRef, type ReactNode } from 'react'
+import { toast } from 'sonner'
 import { testar } from '../motor/testar.ts'
 import type { ResultadoTeste, Seletor } from '../motor/tipos.ts'
 import { circuitoDe, estadoValido } from '../projeto/esquema.ts'
 import { useLoja } from '../projeto/loja.ts'
-import { chavePrincipal, testarPosicoes, type LinhaPosicao } from '../projeto/objetivo.ts'
+import { chavePrincipal, testarPosicoes, tudoCerto, type LinhaPosicao } from '../projeto/objetivo.ts'
 
 interface Teste {
   /** `null` enquanto não há jack e ao menos um fio: ainda não existe o que medir. */
@@ -48,7 +49,30 @@ export function ProvedorDeTeste({ children }: { children: ReactNode }) {
     }),
     [resultado, linhas, pecas],
   )
+  useAvisoDeTudoCerto(linhas)
   return <Contexto.Provider value={valor}>{children}</Contexto.Provider>
+}
+
+/** Avisa uma vez quando uma edição completa o objetivo. Abrir, desfazer e mudar o objetivo não contam. */
+function useAvisoDeTudoCerto(linhas: LinhaPosicao[]) {
+  const antes = useRef<{ certo: boolean; documento: number; objetivo: unknown } | null>(null)
+  const avisado = useRef<{ pecas: unknown; fios: unknown } | null>(null)
+  useEffect(() => {
+    const { projeto, documento, futuro } = useLoja.getState()
+    const { pecas, fios, objetivo } = projeto
+    // Sem nada ligado ainda, a guitarra está incompleta.
+    const certo = linhas.length === 0 ? false : tudoCerto(linhas)
+    if (certo === null) return
+    const a = antes.current
+    antes.current = { certo, documento, objetivo }
+    if (!certo) return
+    const mesma = avisado.current?.pecas === pecas && avisado.current.fios === fios
+    avisado.current = { pecas, fios }
+    if (!a || a.certo || mesma || a.documento !== documento || a.objetivo !== objetivo || futuro.length > 0) return
+    toast.success(
+      linhas.every((l) => l.faltas) ? `Tudo certo: as ${linhas.length} posições funcionam` : 'Tudo certo: as posições do objetivo funcionam',
+    )
+  }, [linhas])
 }
 
 export function useTeste(): Teste {

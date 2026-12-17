@@ -2,6 +2,7 @@ import { useId, useState, type ReactNode } from 'react'
 import { terminaisDe } from '../motor/testar.ts'
 import { DIELETRICOS } from '../catalogo/pecas.ts'
 import type { Capacitor, Captador, Chave, Dieletrico, Origem, Peca, Valor } from '../motor/tipos.ts'
+import { excluir, tirarPushPull } from './avisar.ts'
 import { juntarPushPull, ligar, mudarPushPull, pintarFio, podeLigar, remover, trocarPeca } from '../projeto/editar.ts'
 import { pushPull } from '../modelos/chaves.ts'
 import { CORES_DE_CAPACITOR, CORES_DE_FIO } from '../projeto/esquema.ts'
@@ -62,7 +63,7 @@ export function Propriedades({ selecao }: { selecao: Selecao }) {
       <button
         type="button"
         className="botao"
-        onClick={() => editar((p) => remover(p, selecao.pecas, selecao.fios))}
+        onClick={() => excluir(selecao.pecas, selecao.fios)}
       >
         {total > 1 ? 'Remover itens' : pecas[0] ? `Remover ${pecas[0].nome}` : 'Remover fio'}
       </button>
@@ -165,7 +166,7 @@ function PropriedadesDaPeca({ peca }: { peca: Peca }) {
               type="checkbox"
               className="mt-0.5 accent-baquelite"
               checked={!!peca.pushPull}
-              onChange={(e) => editar((p) => mudarPushPull(p, peca.id, e.target.checked ? pushPull() : undefined))}
+              onChange={(e) => (e.target.checked ? editar((p) => mudarPushPull(p, peca.id, pushPull())) : tirarPushPull(peca.id))}
             />
             Push-pull: puxar o eixo aciona uma chave de 6 pinos
           </label>
