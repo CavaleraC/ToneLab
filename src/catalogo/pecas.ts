@@ -1,9 +1,9 @@
 import { z } from 'zod'
-import { blade3, blade5, pushPull, toggle3 } from '../modelos/chaves.ts'
-import type { Captador, Origem, Peca } from '../motor/tipos.ts'
+import { blade3, blade5, miniToggle, pushPull, superSwitch5, toggle3 } from '../modelos/chaves.ts'
+import type { Captador, Dieletrico, Origem, Peca, Selo } from '../motor/tipos.ts'
 import { criarProprio, FORMATOS, useCadastro, type CaptadorProprio, type Formato } from '../projeto/cadastro.ts'
-import { CORES_DE_FIO } from '../projeto/esquema.ts'
-import { formatarResistencia } from '../projeto/textos.ts'
+import { BOBINAS_DO_HUMBUCKER, CORES_DE_FIO } from '../projeto/esquema.ts'
+import { formatarCapacitancia, formatarResistencia } from '../projeto/textos.ts'
 import bruto from './captadores.json'
 import brutoCores from './cores.json'
 
@@ -45,7 +45,7 @@ export function captadorDoCatalogo(modelo: string, id: string, nome: string): Ca
     ...(c.formato === 'p90' && { formato: 'p90' as const }),
     bobinas: single
       ? [{ id: 'a', nome: 'Bobina', resistencia: c.resistencia }]
-      : ['a', 'b'].map((b, i) => ({ id: b, nome: `Bobina ${i + 1}`, resistencia: c.resistencia / 2 })),
+      : ['a', 'b'].map((b, i) => ({ id: b, nome: BOBINAS_DO_HUMBUCKER[i]!, resistencia: c.resistencia / 2 })),
     origem: { selo: c.selo, fonte: `${c.fonte}, ${c.modelo}${single ? '' : '. Bobinas supostas iguais'}` },
     ...(c.indutancia !== undefined && {
       indutancia: { valor: c.indutancia, origem: { selo: c.selo, fonte: `${c.fonte}, ${c.modelo}, a 120 Hz` } },
@@ -91,13 +91,26 @@ export function acharItem(chave: string): ItemCatalogo | undefined {
   return meu && itemProprio(meu)
 }
 
-export const GRUPOS = ['Captadores', 'Controles', 'Componentes', 'Saída e terra'] as const
+export const GRUPOS = ['Captadores', 'Controles', 'Capacitores', 'Resistores', 'Saída e terra'] as const
 
 export interface Familia {
-  id: Formato | 'potenciometro' | 'seletora' | 'push-pull' | 'capacitor' | 'resistor' | 'jack' | 'terra' | 'emenda'
+  id:
+    | Formato
+    | Dieletrico
+    | 'potenciometro'
+    | 'seletora'
+    | 'push-pull'
+    | 'mini-toggle'
+    | 'resistor'
+    | 'jack'
+    | 'terra'
+    | 'ponte-cordas'
+    | 'emenda'
   grupo: (typeof GRUPOS)[number]
   nome: string
 }
+
+export const DIELETRICOS: Record<Dieletrico, string> = { ceramico: 'Cerâmico', 'papel-oleo': 'Papel em óleo' }
 
 /** Um desenho por família na lista de peças. Com mais de um item, a pessoa escolhe qual. */
 export const FAMILIAS: Familia[] = [
@@ -105,10 +118,13 @@ export const FAMILIAS: Familia[] = [
   { id: 'potenciometro', grupo: 'Controles', nome: 'Potenciômetro' },
   { id: 'push-pull', grupo: 'Controles', nome: 'Potenciômetro push-pull' },
   { id: 'seletora', grupo: 'Controles', nome: 'Chave seletora' },
-  { id: 'capacitor', grupo: 'Componentes', nome: 'Capacitor' },
-  { id: 'resistor', grupo: 'Componentes', nome: 'Resistor' },
+  { id: 'mini-toggle', grupo: 'Controles', nome: 'Mini toggle' },
+  { id: 'ceramico', grupo: 'Capacitores', nome: DIELETRICOS.ceramico },
+  { id: 'papel-oleo', grupo: 'Capacitores', nome: DIELETRICOS['papel-oleo'] },
+  { id: 'resistor', grupo: 'Resistores', nome: 'Resistor' },
   { id: 'jack', grupo: 'Saída e terra', nome: 'Jack' },
   { id: 'terra', grupo: 'Saída e terra', nome: 'Terra' },
+  { id: 'ponte-cordas', grupo: 'Saída e terra', nome: 'Ponte das cordas' },
   { id: 'emenda', grupo: 'Saída e terra', nome: 'Emenda' },
 ]
 
@@ -129,7 +145,6 @@ export interface ItemCatalogo {
 const curvaCts: Origem = { selo: 'Aproximado', fonte: 'Curva A da CTS 450G, usada como referência' }
 const valorBourns: Origem = { selo: 'Fabricante', fonte: 'Valor padrão da Bourns PDB183-GTR' }
 const valorCts: Origem = { selo: 'Fabricante', fonte: 'Valor padrão da CTS 450G' }
-const dimarzio: Origem = { selo: 'Fabricante', fonte: 'Diagrama HSH da DiMarzio, 10/2023' }
 const partida: Origem = { selo: 'Aproximado', fonte: 'Valor de partida. Ajuste para a sua peça' }
 
 const pot = (
@@ -156,6 +171,51 @@ const pot = (
     ...(puxa && { pushPull: pushPull() }),
   }),
 })
+
+interface DadosDoCapacitor {
+  chave: string
+  familia: Dieletrico
+  nF: number
+  volts: number
+  /** Em %, para os dois lados. Ausente: a fonte não informa. */
+  tolerancia?: number
+  de: string
+  selo: Selo
+  fonte: string
+}
+
+const CAPACITORES: DadosDoCapacitor[] = [
+  { chave: 'capacitor', familia: 'ceramico', nF: 22, volts: 100, tolerancia: 20, de: 'comum com humbuckers', selo: 'Aproximado', fonte: 'Tensão e tolerância como as do disco de 50 nF da Fender. Confira no seu' },
+  { chave: 'ceramico-47', familia: 'ceramico', nF: 47, volts: 50, de: 'comum com singles', selo: 'Aproximado', fonte: 'Disco de 47 nF da Warmoth, por resumo de busca' },
+  { chave: 'ceramico-50', familia: 'ceramico', nF: 50, volts: 100, tolerancia: 20, de: 'Fender', selo: 'Aproximado', fonte: 'Peça 0015552049 da Fender, por resumo de busca' },
+  { chave: 'oleo-22-emerson', familia: 'papel-oleo', nF: 22, volts: 300, tolerancia: 10, de: 'Emerson', selo: 'Aproximado', fonte: 'Emerson, pelas lojas StewMac e Guitar Center' },
+  { chave: 'oleo-47-emerson', familia: 'papel-oleo', nF: 47, volts: 300, de: 'Emerson', selo: 'Aproximado', fonte: 'Emerson, pela loja StewMac' },
+  { chave: 'oleo-15-emerson', familia: 'papel-oleo', nF: 15, volts: 300, de: 'Emerson', selo: 'Aproximado', fonte: 'Emerson, pela loja StewMac' },
+  { chave: 'oleo-22-dimarzio', familia: 'papel-oleo', nF: 22, volts: 50, tolerancia: 10, de: 'DiMarzio EP1022OF', selo: 'Fabricante', fonte: 'Página do EP1022OF da DiMarzio, que diz óleo mineral, sem citar papel' },
+  { chave: 'oleo-22-jupiter', familia: 'papel-oleo', nF: 22, volts: 400, tolerancia: 10, de: 'Jupiter Bumblebee', selo: 'Aproximado', fonte: 'Jupiter, pelas lojas Thomann e Northwest Guitars, por resumo de busca' },
+  { chave: 'oleo-22-hosco', familia: 'papel-oleo', nF: 22, volts: 630, tolerancia: 10, de: 'Hosco', selo: 'Aproximado', fonte: 'Hosco, pela loja Northwest Guitars' },
+]
+
+const itemCapacitor = (c: DadosDoCapacitor): ItemCatalogo => {
+  const origem: Origem = { selo: c.selo, fonte: c.fonte }
+  return {
+    chave: c.chave,
+    familia: c.familia,
+    rotulo: `${formatarCapacitancia(c.nF / 1e9)}, ${c.volts} V`,
+    detalhe: `${c.tolerancia ? `±${c.tolerancia}%, ` : ''}${c.de}`,
+    nomes: ['Capacitor'],
+    criar: (id, nome) => ({
+      tipo: 'capacitor',
+      id,
+      nome,
+      capacitancia: c.nF / 1e9,
+      origem,
+      dieletrico: c.familia,
+      tensao: { valor: c.volts, origem },
+      ...(c.tolerancia && { tolerancia: { menos: c.tolerancia, mais: c.tolerancia, origem } }),
+    }),
+  }
+}
 
 export const catalogo: ItemCatalogo[] = [
   ...captadores.map(
@@ -201,13 +261,22 @@ export const catalogo: ItemCatalogo[] = [
     criar: toggle3,
   },
   {
-    chave: 'capacitor',
-    familia: 'capacitor',
-    rotulo: 'Capacitor',
-    detalhe: '22 nF',
-    nomes: ['Capacitor'],
-    criar: (id, nome) => ({ tipo: 'capacitor', id, nome, capacitancia: 22e-9, origem: dimarzio }),
+    chave: 'super5',
+    familia: 'seletora',
+    rotulo: 'Super Switch, 5 posições',
+    detalhe: '4 polos, 24 terminais',
+    nomes: ['Chave'],
+    criar: superSwitch5,
   },
+  {
+    chave: 'mini-toggle',
+    familia: 'mini-toggle',
+    rotulo: 'Mini toggle on-on',
+    detalhe: '2 posições, 6 terminais. Fase, split e outras',
+    nomes: ['Mini toggle'],
+    criar: miniToggle,
+  },
+  ...CAPACITORES.map(itemCapacitor),
   {
     chave: 'resistor',
     familia: 'resistor',
@@ -228,9 +297,17 @@ export const catalogo: ItemCatalogo[] = [
     chave: 'terra',
     familia: 'terra',
     rotulo: 'Terra',
-    detalhe: 'Carcaça, ponte, blindagem',
+    detalhe: 'Carcaça e blindagem',
     nomes: ['Terra'],
     criar: (id, nome) => ({ tipo: 'ponto', id, nome, aterramento: true }),
+  },
+  {
+    chave: 'ponte-cordas',
+    familia: 'ponte-cordas',
+    rotulo: 'Ponte das cordas',
+    detalhe: 'Leva as cordas ao terra. Não muda o teste',
+    nomes: ['Ponte das cordas'],
+    criar: (id, nome) => ({ tipo: 'ponto', id, nome, aterramento: true, formato: 'ponte' }),
   },
   {
     chave: 'emenda',

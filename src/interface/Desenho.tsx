@@ -3,10 +3,10 @@ import type { Captador, Chave, Peca, Seletor } from '../motor/tipos.ts'
 import { seletorDe } from '../motor/testar.ts'
 import { formatarCapacitancia, formatarResistencia } from '../projeto/textos.ts'
 import { Alavanca } from './Alavanca.tsx'
-import { TINTA } from './cores.ts'
+import { CAPACITOR, corDoCapacitor, TINTA } from './cores.ts'
 import { Giro } from './Giro.tsx'
 import { Puxador } from './Puxador.tsx'
-import { comum, formatoDaChave, FURO, medidas, PINO, type Lugar, type Medidas } from './medidas.ts'
+import { comum, formatoDaChave, FURO, medidas, PINO, SUPER, type Lugar, type Medidas } from './medidas.ts'
 
 interface Props {
   peca: Peca
@@ -27,7 +27,8 @@ export function Desenho(props: Props) {
   const valor = valorNoNome(peca)
   return (
     <>
-      <text x={m.w / 2} y={15} textAnchor="middle" className="rotulo fill-baquelite text-[15px]">
+      <Corpo {...props} m={m} />
+      <text x={m.w / 2} y={m.nome ?? 15} textAnchor="middle" className="rotulo fill-baquelite text-[15px]">
         {cortar(peca.nome, m.w - valor.length * 7)}
         {valor && (
           <tspan dx={6} className="font-normal">
@@ -35,7 +36,6 @@ export function Desenho(props: Props) {
           </tspan>
         )}
       </text>
-      <Corpo {...props} m={m} />
     </>
   )
 }
@@ -45,7 +45,7 @@ const NENHUMA = new Set<string>()
 /** Só a figura, sem nome nem valor, para a lista de peças. */
 export function Miniatura({ peca, altura }: { peca: Peca; altura: number }) {
   const m = medidas(peca)
-  const topo = peca.tipo === 'chave' ? 14 : 20
+  const topo = m.nome ? 0 : peca.tipo === 'chave' ? 14 : 20
   return (
     // Alavancas e botões do desenho não funcionam aqui.
     <span inert aria-hidden className="pointer-events-none flex justify-center">
@@ -113,49 +113,70 @@ function Corpo({ peca, porTras, posicao, giro, ativas, m }: Props & { m: Medidas
         </>
       )
     }
-    case 'capacitor':
-    case 'resistor': {
+    case 'capacitor': {
       const [a, b] = m.lugares as [Lugar, Lugar]
-      const deitado = peca.tipo === 'resistor'
       const [esquerda, direita] = [Math.min(a.x, b.x), Math.max(a.x, b.x)]
-      const perna = deitado
-        ? `M${esquerda} ${a.y + 4}V56Q${esquerda} 48 ${esquerda + 8} 48H${direita - 8}Q${direita} 48 ${direita} 56V${b.y + 4}`
+      const cor = corDoCapacitor(peca)
+      const { corpo, texto } = cor ? CAPACITOR[cor] : { corpo: 'var(--color-marfim)', texto: 'var(--color-baquelite)' }
+      const oleo = peca.dieletrico === 'papel-oleo'
+      const perna = oleo
+        ? `M${esquerda} ${a.y + 4}V52Q${esquerda} 44 ${esquerda + 8} 44H${direita - 8}Q${direita} 44 ${direita} 52V${b.y + 4}`
         : `M${a.x} 70V${a.y + 4}M${b.x} 70V${b.y + 4}`
       return (
         <>
           <path d={perna} fill="none" className="stroke-baquelite" strokeWidth={5.5} strokeLinecap="round" />
           <path d={perna} fill="none" className="stroke-metal" strokeWidth={3} strokeLinecap="round" />
-          {deitado ? (
+          {oleo ? (
+            <>
+              <rect x={27} y={25} width={96} height={38} rx={6} fill={corpo} className="stroke-baquelite" strokeWidth={1.5} />
+              {/* Tampas de metal nas pontas. */}
+              <path d="M36 25H33Q27 25 27 31V57Q27 63 33 63H36Z" className="fill-chapa stroke-baquelite" strokeWidth={1.2} />
+              <path d="M114 25H117Q123 25 123 31V57Q123 63 117 63H114Z" className="fill-chapa stroke-baquelite" strokeWidth={1.2} />
+            </>
+          ) : peca.dieletrico === 'ceramico' ? (
+            // Disco, com a resina escorrida nas pernas.
             <path
-              d="M24 42Q24 35 31 35H36Q40 35 42 38H68Q70 35 74 35H79Q86 35 86 42V54Q86 61 79 61H74Q70 61 68 58H42Q40 61 36 61H31Q24 61 24 54Z"
-              className="fill-marfim stroke-baquelite"
+              d="M22 74Q14 64 14 51A31 31 0 0 1 76 51Q76 64 68 74L65 82H57L54 79H36L33 82H25Z"
+              fill={corpo}
+              className="stroke-baquelite"
               strokeWidth={1.5}
+              strokeLinejoin="round"
             />
           ) : (
-            <>
-              <rect x={9} y={24} width={72} height={56} rx={12} className="fill-marfim stroke-baquelite" strokeWidth={1.5} />
-              <path d="M17 34Q19 30 25 30H62" fill="none" className="stroke-camada" strokeWidth={3} strokeLinecap="round" />
-            </>
+            <rect x={9} y={24} width={72} height={56} rx={12} fill={corpo} className="stroke-baquelite" strokeWidth={1.5} />
           )}
-          <text
-            x={meio}
-            y={deitado ? 54 : 58}
-            textAnchor="middle"
-            className={`rotulo fill-baquelite ${deitado ? 'text-[16px]' : 'text-[19px]'}`}
-          >
-            {peca.tipo === 'capacitor' ? formatarCapacitancia(peca.capacitancia) : formatarResistencia(peca.resistencia)}
+          <path
+            d={oleo ? 'M43 31H98' : 'M24 42Q29 30 41 27'}
+            fill="none"
+            className="stroke-camada"
+            opacity={0.55}
+            strokeWidth={3}
+            strokeLinecap="round"
+          />
+          <text x={meio} y={oleo ? 51 : 58} textAnchor="middle" fill={texto} className="rotulo text-[17px]">
+            {formatarCapacitancia(peca.capacitancia)}
           </text>
-          {[a, b].map((l) => (
-            <text
-              key={l.rotulo}
-              x={l.x === esquerda ? l.x + 10 : l.x - 10}
-              y={l.y - 6}
-              textAnchor="middle"
-              className="rotulo fill-baquelite text-[12px]"
-            >
-              {l.rotulo}
-            </text>
-          ))}
+          <NomesDasPernas a={a} b={b} />
+        </>
+      )
+    }
+    case 'resistor': {
+      const [a, b] = m.lugares as [Lugar, Lugar]
+      const [esquerda, direita] = [Math.min(a.x, b.x), Math.max(a.x, b.x)]
+      const perna = `M${esquerda} ${a.y + 4}V56Q${esquerda} 48 ${esquerda + 8} 48H${direita - 8}Q${direita} 48 ${direita} 56V${b.y + 4}`
+      return (
+        <>
+          <path d={perna} fill="none" className="stroke-baquelite" strokeWidth={5.5} strokeLinecap="round" />
+          <path d={perna} fill="none" className="stroke-metal" strokeWidth={3} strokeLinecap="round" />
+          <path
+            d="M24 42Q24 35 31 35H36Q40 35 42 38H68Q70 35 74 35H79Q86 35 86 42V54Q86 61 79 61H74Q70 61 68 58H42Q40 61 36 61H31Q24 61 24 54Z"
+            className="fill-marfim stroke-baquelite"
+            strokeWidth={1.5}
+          />
+          <text x={meio} y={54} textAnchor="middle" className="rotulo fill-baquelite text-[16px]">
+            {formatarResistencia(peca.resistencia)}
+          </text>
+          <NomesDasPernas a={a} b={b} />
         </>
       )
     }
@@ -172,8 +193,9 @@ function Corpo({ peca, porTras, posicao, giro, ativas, m }: Props & { m: Medidas
         </>
       )
     case 'ponto': {
+      if (peca.formato === 'ponte') return <PonteDasCordas m={m} />
       const l = m.lugares[0]!
-      const largo = peca.aterramento ? 80 : 44
+      const largo = l.largura + 10
       return (
         <>
           <rect x={meio - largo / 2} y={50} width={largo} height={32} rx={5} className="fill-metal stroke-baquelite" strokeWidth={1.2} />
@@ -207,6 +229,40 @@ function Corpo({ peca, porTras, posicao, giro, ativas, m }: Props & { m: Medidas
   }
 }
 
+function NomesDasPernas({ a, b }: { a: Lugar; b: Lugar }) {
+  return [a, b].map((l) => (
+    <text
+      key={l.rotulo}
+      x={l.x === Math.min(a.x, b.x) ? l.x + 10 : l.x - 10}
+      y={l.y - 6}
+      textAnchor="middle"
+      className="rotulo fill-baquelite text-[12px]"
+    >
+      {l.rotulo}
+    </text>
+  ))
+}
+
+/** Barra com seis selas e as cordas, que vêm de cima. O fio de terra sai de baixo. */
+function PonteDasCordas({ m }: { m: Medidas }) {
+  const l = m.lugares[0]!
+  const x = (i: number) => m.w / 2 + (i - 2.5) * 24
+  return (
+    <>
+      <rect x={l.x - l.largura / 2 - 5} y={54} width={l.largura + 10} height={28} rx={5} className="fill-metal stroke-baquelite" strokeWidth={1.2} />
+      <rect x={l.x - l.largura / 2 - 1} y={l.y - 4} width={l.largura + 2} height={8} rx={4} className="fill-baquelite" />
+      <rect x={4} y={30} width={m.w - 8} height={32} rx={5} className="fill-chapa stroke-baquelite" strokeWidth={1.5} />
+      {Array.from({ length: 6 }, (_, i) => (
+        <g key={i}>
+          <rect x={x(i) - 8} y={35} width={16} height={21} rx={2.5} className="fill-metal stroke-baquelite" strokeWidth={1.2} />
+          <path d={`M${x(i)} 21V45`} className="stroke-baquelite" strokeWidth={2.6 - i * 0.3} />
+          <circle cx={x(i)} cy={48} r={2.8} className="fill-baquelite" />
+        </g>
+      ))}
+    </>
+  )
+}
+
 function sextavado(x: number, y: number, r: number): string {
   const cantos = Array.from(
     { length: 6 },
@@ -229,7 +285,7 @@ function Pinos({ m, cor }: { m: Medidas; cor?: (l: Lugar) => string | undefined 
   return m.lugares.map((l) => {
     const c = cor?.(l)
     return (
-      <g key={l.terminal} transform={`translate(${l.x} ${m.base})`}>
+      <g key={l.terminal} transform={l.acima ? `translate(${l.x} ${l.y + FURO}) scale(1 -1)` : `translate(${l.x} ${m.base})`}>
         <path d={`M-6 -2H6V${PINO - 6}A6 6 0 0 1 -6 ${PINO - 6}Z`} className="fill-metal stroke-baquelite" strokeWidth={1.2} />
         {c && <rect x={-6} y={1} width={12} height={9} fill={c} className="stroke-baquelite" strokeWidth={1.2} />}
         <circle cy={FURO} r={3} className="fill-baquelite" />
@@ -244,7 +300,7 @@ function NomesDosPinos({ m, escuro = false }: { m: Medidas; escuro?: boolean }) 
     <text
       key={l.terminal}
       x={l.x}
-      y={m.base - 7}
+      y={l.acima ? l.y + FURO + 15 : m.base - 7}
       textAnchor="middle"
       className={`rotulo text-[13px] ${escuro ? 'fill-baquelite' : 'fill-marfim'}`}
     >
@@ -331,6 +387,22 @@ function CorpoChave({ peca, posicao, porTras, m }: { peca: Chave; posicao: numbe
   const xs = m.lugares.map((l) => l.x)
   const esquerda = Math.min(...xs) - 16
   const direita = Math.max(...xs) + 16
+  if (formato === 'super') {
+    return (
+      <>
+        <Pinos m={m} />
+        {[SUPER.topo, SUPER.base - SUPER.placa].map((y) => (
+          <rect key={y} x={10} y={y} width={m.w - 20} height={SUPER.placa} rx={3} className="fill-fenolite stroke-baquelite" strokeWidth={1.5} />
+        ))}
+        <Contatos peca={peca} posicao={posicao} m={m} />
+        <NomesDosPinos m={m} />
+        <rect x={2} y={SUPER.metal} width={m.w - 4} height={72} rx={5} className="fill-metal stroke-baquelite" strokeWidth={1.5} />
+        <Parafuso x={24} y={110} />
+        <Parafuso x={m.w - 24} y={110} />
+        <Alavanca peca={peca} formato={formato} posicao={posicao} porTras={porTras} w={m.w} />
+      </>
+    )
+  }
   return (
     <>
       <Pinos m={m} />
@@ -359,21 +431,24 @@ function CorpoChave({ peca, posicao, porTras, m }: { peca: Chave; posicao: numbe
 
 /** Liga, sobre a placa, os pinos que a posição atual une. */
 function Contatos({ peca, posicao, m }: { peca: Seletor; posicao: number; m: Medidas }): ReactNode {
-  const y = m.base - 40
-  const x = new Map(m.lugares.map((l) => [l.rotulo, l.x]))
+  const lugar = new Map(m.lugares.map((l) => [l.rotulo, l]))
   const porComum = new Map<string, string[]>()
   for (const [a, b] of peca.posicoes[posicao - 1]?.contatos ?? []) {
     const [c, via] = comum(a) ? [a, b] : [b, a]
     porComum.set(c, [...(porComum.get(c) ?? []), via])
   }
   return [...porComum].map(([c, vias]) => {
-    const pontos = [c, ...vias].map((t) => x.get(t)!)
-    const d = `M${Math.min(...pontos)} ${y}H${Math.max(...pontos)}${pontos.map((p) => `M${p} ${y}V${y + 18}`).join('')}`
+    const pontos = [c, ...vias].map((t) => lugar.get(t)!.x)
+    const { acima, y: furo } = lugar.get(c)!
+    // Na fila de cima, o desenho espelha: a barra fica do lado de dentro.
+    const y = acima ? furo + FURO + 38 : m.base - 40
+    const ate = acima ? y - 16 : y + 18
+    const d = `M${Math.min(...pontos)} ${y}H${Math.max(...pontos)}${pontos.map((p) => `M${p} ${y}V${ate}`).join('')}`
     return (
       <g key={c}>
         <path d={d} fill="none" className="stroke-marfim" strokeWidth={3} strokeLinecap="round" />
         {pontos.map((p) => (
-          <circle key={p} cx={p} cy={y + 17} r={3} className="fill-marfim" />
+          <circle key={p} cx={p} cy={ate} r={3} className="fill-marfim" />
         ))}
       </g>
     )

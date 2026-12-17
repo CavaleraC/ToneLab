@@ -42,9 +42,9 @@ describe('criar peça', () => {
 })
 
 describe('2 condutores', () => {
-  it('tem só dois pinos, lê as bobinas em série e acende as duas', () => {
+  it('tem só + e −, fora o shield, lê as bobinas em série e acende as duas', () => {
     const c: CaptadorProprio = { ...simples, condutores: 2 }
-    expect(terminaisDe(criarProprio(c, 'c', 'Ponte'))).toEqual(['c.a.mais', 'c.b.menos'])
+    expect(terminaisDe(criarProprio(c, 'c', 'Ponte'))).toEqual(['c.a.mais', 'c.b.menos', 'c.shield'])
     const { p, r } = noJack(c, [['captador-1.a.mais', 'jack-1.ponta'], ['captador-1.b.menos', 'jack-1.manga']])
     expect(formatarOhms(r.leitura)).toBe('8,00 kΩ')
     expect(r.bobinas.map((b) => b.situacao)).toEqual(['ativa', 'ativa'])

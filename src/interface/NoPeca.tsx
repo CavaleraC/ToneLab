@@ -1,10 +1,11 @@
 import { Handle, Position, useUpdateNodeInternals, type Node, type NodeProps } from '@xyflow/react'
-import { useEffect } from 'react'
+import { useEffect, useMemo } from 'react'
 import type { Peca } from '../motor/tipos.ts'
 import { useLoja } from '../projeto/loja.ts'
 import { nomeDoTerminal } from '../projeto/textos.ts'
 import { Desenho } from './Desenho.tsx'
 import { medidas } from './medidas.ts'
+import { Solda } from './Solda.tsx'
 import { useOhmimetro, type Ponta } from './ohmimetro.ts'
 import { COR_DA_PONTA } from './PainelOhmimetro.tsx'
 import { useTeste } from './teste.tsx'
@@ -15,16 +16,23 @@ export type NoDePeca = Node<{ peca: Peca }, 'peca'>
 export function NoPeca({ data: { peca }, selected }: NodeProps<NoDePeca>) {
   const { alvos, ativas } = useTeste()
   const pecas = useLoja((s) => s.projeto.pecas)
+  const fios = useLoja((s) => s.projeto.fios)
   const posicao = useLoja((s) => s.projeto.estado.chaves[peca.id] ?? 1)
   const giro = useLoja((s) => s.projeto.estado.giros[peca.id] ?? 1)
   const porTras = useVista((s) => s.porTras)
-  const { ligado: medindo, pontas, encostar } = useOhmimetro()
+  const { ligado: medindo, pontas, escolhida, escolher, encostar } = useOhmimetro()
   const atualizar = useUpdateNodeInternals()
   const { w, h, lugares } = medidas(peca, porTras)
   const onde = (ponta: Ponta) => lugares.find((l) => l.terminal === pontas[ponta])?.x
   // Em pinos vizinhos, cada ponta sai para o seu lado.
   const trocadas = (onde('vermelha') ?? 0) > (onde('preta') ?? Infinity)
   const paraEsquerda = (ponta: Ponta) => (ponta === 'vermelha') !== trocadas
+  const inclinacao = (ponta: Ponta, acima: boolean) => (paraEsquerda(ponta) !== acima ? 28 : -28) + (acima ? 180 : 0)
+  const soldados = useMemo(() => {
+    const n = new Map<string, number>()
+    for (const t of fios.flatMap((f) => [f.de, f.para])) n.set(t, (n.get(t) ?? 0) + 1)
+    return n
+  }, [fios])
   const comProblema = alvos.has(peca.id)
 
   // Os pinos mudam de lugar sem a peça mudar de tamanho: o React Flow não percebe sozinho.
@@ -42,13 +50,17 @@ export function NoPeca({ data: { peca }, selected }: NodeProps<NoDePeca>) {
       )}
       <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} className="block overflow-visible select-none">
         <Desenho peca={peca} porTras={porTras} posicao={posicao} giro={giro} ativas={ativas} />
+        {/* A peça fica acima dos fios: a solda cobre a ponta deles. */}
+        {lugares.map((l) => (
+          <Solda key={l.terminal} lugar={l} fios={soldados.get(l.terminal) ?? 0} />
+        ))}
       </svg>
       {lugares.map((l) => (
         <Handle
           key={l.terminal}
           id={l.terminal}
           type="source"
-          position={Position.Bottom}
+          position={l.acima ? Position.Top : Position.Bottom}
           className="terminal"
           data-alvo={alvos.has(l.terminal)}
           title={nomeDoTerminal(pecas, l.terminal)}
@@ -69,7 +81,10 @@ export function NoPeca({ data: { peca }, selected }: NodeProps<NoDePeca>) {
               e.stopPropagation()
               encostar(l.terminal)
             }}
-            onKeyDown={(e) => e.stopPropagation()}
+            onKeyDown={(e) => {
+              // Enter e espaço clicam no pino, sem selecionar a peça. O resto, como a tecla O, segue.
+              if (e.key === 'Enter' || e.key === ' ') e.stopPropagation()
+            }}
           />
         ))}
       {medindo && (
@@ -78,8 +93,20 @@ export function NoPeca({ data: { peca }, selected }: NodeProps<NoDePeca>) {
             const l = lugares.find((x) => x.terminal === pontas[ponta])
             return (
               l && (
-                // A agulha encosta no furo e o cabo sai para baixo, longe dos nomes dos pinos.
-                <g key={ponta} transform={`translate(${l.x} ${l.y}) rotate(${paraEsquerda(ponta) ? 28 : -28})`}>
+                // A agulha encosta no furo e o cabo sai para fora da peça, longe dos nomes dos pinos.
+                <g
+                  key={ponta}
+                  transform={`translate(${l.x} ${l.y}) rotate(${inclinacao(ponta, !!l.acima)})`}
+                  className="nodrag nopan pointer-events-auto cursor-pointer"
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    escolher(ponta)
+                  }}
+                >
+                  <title>{`Ponta ${ponta}${escolhida === ponta ? ', escolhida' : ': clique para escolher'}`}</title>
+                  {escolhida === ponta && (
+                    <rect x={-10} y={11} width={20} height={54} rx={9} fill="none" className="stroke-baquelite" strokeWidth={2} strokeDasharray="4 3" />
+                  )}
                   <path d="M0 0V16" className="stroke-baquelite" strokeWidth={4} strokeLinecap="round" />
                   <path d="M0 0V16" className="stroke-metal" strokeWidth={2} strokeLinecap="round" />
                   <rect x={-6} y={15} width={12} height={46} rx={5} fill={COR_DA_PONTA[ponta]} className="stroke-camada" strokeWidth={1.5} />

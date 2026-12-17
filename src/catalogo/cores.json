@@ -1,14 +1,38 @@
 [
   {
     "marca": "DiMarzio",
-    "selo": "Fabricante",
-    "fonte": "Diagrama HSH da DiMarzio, 10/2023. Preto e branco vão juntos na emenda; o diagrama não diz qual é de cada bobina",
-    "cores": { "a.mais": "vermelho", "b.menos": "verde" }
+    "selo": "Aproximado",
+    "fonte": "Vermelho e verde: diagrama HSH da DiMarzio, 10/2023. Preto e branco: tabela da Bare Knuckle, 2008",
+    "cores": { "a.mais": "vermelho", "a.menos": "preto", "b.mais": "branco", "b.menos": "verde" }
   },
   {
     "marca": "Seymour Duncan",
     "selo": "Aproximado",
-    "fonte": "Premier Guitar, Humbucker Wiring Options, por resumo de busca. Falta conferir no site da marca",
+    "fonte": "Tabela da Bare Knuckle, 2008. Falta conferir no site da marca",
     "cores": { "a.mais": "preto", "a.menos": "branco", "b.mais": "vermelho", "b.menos": "verde" }
+  },
+  {
+    "marca": "Gibson",
+    "selo": "Aproximado",
+    "fonte": "Tabela da Bare Knuckle, 2008. Falta conferir no site da marca",
+    "cores": { "a.mais": "vermelho", "a.menos": "branco", "b.mais": "verde", "b.menos": "preto" }
+  },
+  {
+    "marca": "Fender",
+    "selo": "Aproximado",
+    "fonte": "Tabela da Bare Knuckle, 2008. Falta conferir no site da marca",
+    "cores": { "a.mais": "verde", "a.menos": "branco", "b.mais": "preto", "b.menos": "vermelho" }
+  },
+  {
+    "marca": "Fralin",
+    "selo": "Aproximado",
+    "fonte": "Tabela da Bare Knuckle, 2008. Falta conferir no site da marca",
+    "cores": { "a.mais": "branco", "a.menos": "vermelho", "b.mais": "verde", "b.menos": "preto" }
+  },
+  {
+    "marca": "Bare Knuckle",
+    "selo": "Fabricante",
+    "fonte": "Tabela da Bare Knuckle, 2008",
+    "cores": { "a.mais": "vermelho", "a.menos": "verde", "b.mais": "branco", "b.menos": "preto" }
   }
 ]

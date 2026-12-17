@@ -42,6 +42,24 @@ export const blade3 = (id: string, nome = 'Chave') =>
 export const toggle3 = (id: string, nome = 'Toggle') =>
   chaveDeContatos({ id, nome, formato: 'toggle', origem: usoComum }, ['A'], 2, [[1], [1, 2], [2]])
 
+const superSwitch: Origem = {
+  selo: 'Aproximado',
+  fonte: 'Contatos e ordem dos pinos pelo diagrama do Guitar Wiring Blog. Confira na sua chave com o multímetro',
+}
+
+/** 4 polos. Cada posição une o comum a um só terminal: somar captadores depende dos fios. */
+export const superSwitch5 = (id: string, nome = 'Chave') =>
+  chaveDeContatos({ id, nome, formato: 'super', origem: superSwitch }, ['A', 'B', 'C', 'D'], 5, [[1], [2], [3], [4], [5]])
+
+const ck: Origem = {
+  selo: 'Aproximado',
+  fonte: 'Tabela da C&K 7201, por resumo de busca: comum no meio, em cada polo. Confira na sua peça qual lado fecha em cada posição',
+}
+
+/** DPDT on-on: dois polos, sempre ligados a um lado ou ao outro. */
+export const miniToggle = (id: string, nome = 'Mini toggle') =>
+  chaveDeContatos({ id, nome, formato: 'mini', origem: ck }, ['A', 'B'], 2, [[1], [2]])
+
 const bourns: Origem = {
   selo: 'Fabricante',
   fonte: 'Datasheet Bourns PDB183-GTR: comum no meio, em cada polo. Confira na sua peça qual lado fecha abaixado',

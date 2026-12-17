@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { create } from 'zustand'
 import type { Captador, Origem } from '../motor/tipos.ts'
-import { CORES_DE_FIO, ErroDeArquivo } from './esquema.ts'
+import { BOBINAS_DO_HUMBUCKER, CORES_DE_FIO, ErroDeArquivo } from './esquema.ts'
 
 /** Captadores cadastrados pela pessoa. Ficam no navegador; o projeto leva uma cópia. */
 
@@ -64,8 +64,8 @@ export function criarProprio(c: CaptadorProprio, id: string, nome: string): Capt
       c.formato !== 'humbucker'
         ? [{ id: 'a', nome: 'Bobina', resistencia: primeira }]
         : [
-            { id: 'a', nome: 'Bobina 1', resistencia: segunda === undefined ? primeira / 2 : primeira },
-            { id: 'b', nome: 'Bobina 2', resistencia: segunda ?? primeira / 2 },
+            { id: 'a', nome: BOBINAS_DO_HUMBUCKER[0], resistencia: segunda === undefined ? primeira / 2 : primeira },
+            { id: 'b', nome: BOBINAS_DO_HUMBUCKER[1], resistencia: segunda ?? primeira / 2 },
           ],
     origem: { ...daPessoa, fonte: `${c.nome}. ${daPessoa.fonte}${supostas ? '. Bobinas supostas iguais' : ''}` },
     ...(c.marca && { marca: c.marca }),

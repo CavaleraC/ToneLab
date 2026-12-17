@@ -1,5 +1,5 @@
 /**
- * Caminho dos fios: saem do pino para baixo e contornam as peças, em linhas
+ * Caminho dos fios: saem do pino para fora da peça, quase sempre para baixo, e contornam as peças, em linhas
  * retas com cantos arredondados. Usado na bancada e na impressão.
  */
 
@@ -14,8 +14,16 @@ export interface Caixa extends Ponto {
 export interface FioParaRota {
   id: string
   /** Pinos e as caixas das peças a que pertencem. */
-  de: { terminal: string; ponto: Ponto; peca: string; largura: number }
-  para: { terminal: string; ponto: Ponto; peca: string; largura: number }
+  de: Ponta
+  para: Ponta
+}
+interface Ponta {
+  terminal: string
+  ponto: Ponto
+  peca: string
+  largura: number
+  /** O pino fica na borda de cima, e o fio sobe. */
+  acima?: boolean | undefined
 }
 interface Trecho {
   fixo: number
@@ -29,6 +37,15 @@ const REPETIDO = 4
 const PISTAS = [12, 19, 26, 33, 40, 47, 54]
 const MARGEM = 5
 const RAIO = 8
+/** Altura do leque, do pino até os fios ficarem retos. Cabe antes da primeira pista. */
+const LEQUE = 13
+
+/** Terra, emenda e ponte das cordas: cada fio é soldado em um ponto da barra. Nos pinos, todos no mesmo. */
+export const ehBarra = (largura: number) => largura > 20
+
+/** Distância entre fios do mesmo pino. No leque, cabe no vão até o pino vizinho. */
+export const passoDosFios = (largura: number, fios: number) =>
+  fios > 1 ? Math.min(ehBarra(largura) ? 13 : 9, (ehBarra(largura) ? largura : 24) / (fios - 1)) : 0
 
 export function rotear(fios: FioParaRota[], caixas: Map<string, Caixa>): Map<string, Ponto[]> {
   const pontas = espalhar(fios)
@@ -38,17 +55,17 @@ export function rotear(fios: FioParaRota[], caixas: Map<string, Caixa>): Map<str
   const rotas = new Map<string, Ponto[]>()
 
   fios.forEach((f, i) => {
-    const a = { x: f.de.ponto.x + pontas.get(`${f.id}>de`)!, y: f.de.ponto.y }
-    const b = { x: f.para.ponto.x + pontas.get(`${f.id}>para`)!, y: f.para.ponto.y }
+    const a = abrir(f.de, pontas.get(`${f.id}>de`)!)
+    const b = abrir(f.para, pontas.get(`${f.id}>para`)!)
     const ca = caixas.get(f.de.peca)!
     const cb = caixas.get(f.para.peca)!
-    const base = (c: Caixa, pista: number) => c.y + c.h + pista
+    const base = (c: Caixa, pista: number, acima = false) => (acima ? c.y - pista : c.y + c.h + pista)
     const livre = (p: Ponto) => !obstaculos.some((o) => dentro(p, o))
     const ordem = PISTAS.map((_, k) => PISTAS[(i + k) % PISTAS.length]!)
     const pista =
-      ordem.find((p) => livre({ x: a.x, y: base(ca, p) }) && livre({ x: b.x, y: base(cb, p) })) ?? PISTAS[0]!
-    const inicio = { x: a.x, y: base(ca, pista) }
-    const fim = { x: b.x, y: base(cb, pista) }
+      ordem.find((p) => livre({ x: a.x, y: base(ca, p, f.de.acima) }) && livre({ x: b.x, y: base(cb, p, f.para.acima) })) ?? PISTAS[0]!
+    const inicio = { x: a.x, y: base(ca, pista, f.de.acima) }
+    const fim = { x: b.x, y: base(cb, pista, f.para.acima) }
     const meio = procurar(inicio, fim, pista, obstaculos, horizontais, verticais) ?? [inicio, { x: fim.x, y: inicio.y }, fim]
     const rota = simplificar([a, ...meio, b])
     for (let k = 1; k < rota.length; k++) {
@@ -59,8 +76,99 @@ export function rotear(fios: FioParaRota[], caixas: Map<string, Caixa>): Map<str
     }
     rotas.set(f.id, rota)
   })
+  separar([...rotas.values()], obstaculos)
+  // A parte inclinada entra por último: é curta e não se move.
+  for (const f of fios) {
+    const rota = rotas.get(f.id)!
+    if (rota[0]!.x !== f.de.ponto.x && !ehBarra(f.de.largura)) rota.unshift(f.de.ponto)
+    if (rota.at(-1)!.x !== f.para.ponto.x && !ehBarra(f.para.largura)) rota.push(f.para.ponto)
+  }
   return rotas
 }
+
+/** Fios paralelos mais perto que isto parecem um só. */
+const VAO = 6.5
+const DESVIOS = Array.from({ length: 24 }, (_, i) => (i % 2 ? -1 : 1) * 3.5 * (1 + (i >> 1)))
+
+/**
+ * Afasta os trechos que andam sobre outro fio. Só os do meio se movem: os das pontas são presos ao pino, e só
+ * esticam ou encolhem. Cada mudança diminui o custo total, então as voltas terminam. Altera as rotas recebidas.
+ */
+function separar(rotas: Ponto[][], obstaculos: Caixa[]) {
+  for (let volta = 0; volta < 6; volta++) {
+    let mudou = false
+    for (const rota of rotas) {
+      for (let k = 1; k + 2 < rota.length; k++) {
+        const atual = rota.slice(k - 1, k + 3)
+        const antes = custoDosTrechos(atual, rota, k, rotas)
+        if (antes < SOBRE) continue
+        let [melhor, menor] = [atual, antes]
+        const emPe = rota[k]!.x === rota[k + 1]!.x
+        for (const d of DESVIOS) {
+          const mover = (p: Ponto) => (emPe ? { x: p.x + d, y: p.y } : { x: p.x, y: p.y + d })
+          const novo = [atual[0]!, mover(atual[1]!), mover(atual[2]!), atual[3]!]
+          if (!cabe(novo, atual, k === 1, k + 3 === rota.length, obstaculos)) continue
+          const custo = custoDosTrechos(novo, rota, k, rotas) + Math.abs(d) / 10
+          if (custo < menor) [melhor, menor] = [novo, custo]
+        }
+        if (melhor === atual) continue
+        rota.splice(k - 1, 4, ...melhor)
+        mudou = true
+      }
+    }
+    if (!mudou) return
+  }
+}
+
+const SOBRE = 100
+const CRUZA = 8
+
+/** Quanto os três trechos andam sobre outros fios, e quantos eles cruzam. */
+function custoDosTrechos(trechos: Ponto[], dono: Ponto[], k: number, rotas: Ponto[][]): number {
+  let soma = 0
+  for (const outra of rotas) {
+    for (let j = 1; j < outra.length; j++) {
+      if (outra === dono && j >= k && j <= k + 2) continue
+      for (let i = 1; i < trechos.length; i++) soma += choque(trechos[i - 1]!, trechos[i]!, outra[j - 1]!, outra[j]!)
+    }
+  }
+  return soma
+}
+
+function choque(a: Ponto, b: Ponto, c: Ponto, d: Ponto): number {
+  const emPe = a.x === b.x
+  const comum = (p: number, q: number, r: number, s: number) => Math.min(Math.max(p, q), Math.max(r, s)) - Math.max(Math.min(p, q), Math.min(r, s))
+  const [x, y] = [comum(a.x, b.x, c.x, d.x), comum(a.y, b.y, c.y, d.y)]
+  if (emPe !== (c.x === d.x)) return x >= 0 && y >= 0 ? CRUZA : 0
+  const [junto, vao] = emPe ? [y, -x] : [x, -y]
+  return junto > 0 && vao < VAO ? SOBRE + junto : 0
+}
+
+/** Os trechos não passam por peças nem viram ao contrário. */
+function cabe(novo: Ponto[], atual: Ponto[], primeiro: boolean, ultimo: boolean, obstaculos: Caixa[]): boolean {
+  for (const i of [0, 2]) {
+    const tamanho = (t: Ponto[]) => t[i + 1]!.x - t[i]!.x + t[i + 1]!.y - t[i]!.y
+    const [era, ficou] = [tamanho(atual), tamanho(novo)]
+    if (era * ficou <= 0 || Math.abs(ficou) < Math.min(Math.abs(era), 9)) return false
+  }
+  return [0, 1, 2].every((i) => {
+    const [p, q] = [novo[i]!, novo[i + 1]!]
+    const pino = i === 0 && primeiro ? p : i === 2 && ultimo ? q : undefined
+    return !obstaculos.some(
+      (o) =>
+        // O trecho do pino começa dentro da própria peça.
+        !(pino && dentro(pino, o)) &&
+        Math.max(p.x, q.x) > o.x - MARGEM && Math.min(p.x, q.x) < o.x + o.w + MARGEM &&
+        Math.max(p.y, q.y) > o.y - MARGEM && Math.min(p.y, q.y) < o.y + o.h + MARGEM,
+    )
+  })
+}
+
+/** Onde o fio começa a andar reto: no próprio pino, ou na ponta do leque se divide o pino com outros. */
+const abrir = (p: Ponta, desvio: number): Ponto => ({
+  x: p.ponto.x + desvio,
+  y: desvio === 0 || ehBarra(p.largura) ? p.ponto.y : p.ponto.y + (p.acima ? -LEQUE : LEQUE),
+})
 
 const dentro = (p: Ponto, o: Caixa) =>
   p.x > o.x - MARGEM && p.x < o.x + o.w + MARGEM && p.y > o.y - MARGEM && p.y < o.y + o.h + MARGEM
@@ -79,7 +187,7 @@ function espalhar(fios: FioParaRota[]): Map<string, number> {
   const desvios = new Map<string, number>()
   for (const g of grupos.values()) {
     g.sort((a, b) => a.outro - b.outro || (a.chave < b.chave ? -1 : 1))
-    const passo = g.length > 1 ? Math.min(10, g[0]!.largura / (g.length - 1)) : 0
+    const passo = passoDosFios(g[0]!.largura, g.length)
     g.forEach((x, i) => desvios.set(x.chave, (i - (g.length - 1) / 2) * passo))
   }
   return desvios

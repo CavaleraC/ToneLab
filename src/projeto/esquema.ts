@@ -5,6 +5,12 @@ import { ErroDeCircuito, type Circuito, type Peca } from '../motor/tipos.ts'
 export const CORES_DE_FIO = ['vermelho', 'preto', 'branco', 'verde', 'azul', 'amarelo', 'cinza'] as const
 export type CorDeFio = (typeof CORES_DE_FIO)[number]
 
+export const CORES_DE_CAPACITOR = ['laranja', 'azul', 'branco', 'verde', 'vermelho', 'amarelo', 'preto'] as const
+export type CorDeCapacitor = (typeof CORES_DE_CAPACITOR)[number]
+
+/** Nomes por extenso. Nos pinos, só N e S. */
+export const BOBINAS_DO_HUMBUCKER = ['North Coil', 'South Coil'] as const
+
 const origem = z.object({ selo: z.enum(['Fabricante', 'Medido', 'Seu', 'Aproximado']), fonte: z.string() })
 const base = { id: z.string().regex(/^[a-z0-9-]+$/), nome: z.string() }
 /** Ohms ou farads. A faixa larga só barra números que estouram a conta. */
@@ -49,13 +55,22 @@ const peca: z.ZodType<Peca> = z.discriminatedUnion('tipo', [
     tipo: z.literal('chave'),
     ...base,
     ...contatos,
-    formato: z.enum(['lamina', 'toggle', 'push-pull']).optional(),
+    formato: z.enum(['lamina', 'super', 'toggle', 'mini', 'push-pull']).optional(),
     origem: origem.optional(),
   }),
-  z.object({ tipo: z.literal('capacitor'), ...base, capacitancia: positivo, origem }),
+  z.object({
+    tipo: z.literal('capacitor'),
+    ...base,
+    capacitancia: positivo,
+    origem,
+    dieletrico: z.enum(['ceramico', 'papel-oleo']).optional(),
+    tensao: valor.optional(),
+    tolerancia: z.object({ menos: z.number().positive().max(100), mais: z.number().positive().max(1000), origem }).optional(),
+    cor: z.enum(CORES_DE_CAPACITOR).optional(),
+  }),
   z.object({ tipo: z.literal('resistor'), ...base, resistencia: positivo, origem }),
   z.object({ tipo: z.literal('jack'), ...base }),
-  z.object({ tipo: z.literal('ponto'), ...base, aterramento: z.boolean().optional() }),
+  z.object({ tipo: z.literal('ponto'), ...base, aterramento: z.boolean().optional(), formato: z.literal('ponte').optional() }),
 ])
 
 const fio = z.object({ id: z.string(), de: z.string(), para: z.string(), cor: z.enum(CORES_DE_FIO) })
@@ -139,7 +154,14 @@ export function lerProjeto(texto: string): Projeto {
       i.code === 'custom' ? `Projeto inválido: ${i.message}` : `Projeto inválido no campo "${i.path.join('.')}".`,
     )
   }
-  return { ...r.data, estado: estadoValido(r.data) }
+  return { ...r.data, pecas: r.data.pecas.map(renomearBobinas), estado: estadoValido(r.data) }
+}
+
+/** Projetos antigos chamavam as bobinas do humbucker de 1 e 2. */
+function renomearBobinas(p: Peca): Peca {
+  if (p.tipo !== 'captador' || p.bobinas.length !== 2) return p
+  const antigos = ['Bobina 1', 'Bobina 2']
+  return { ...p, bobinas: p.bobinas.map((b, i) => (b.nome === antigos[i] ? { ...b, nome: BOBINAS_DO_HUMBUCKER[i]! } : b)) }
 }
 
 export const gravarProjeto = (p: Projeto): string => JSON.stringify(p, null, 2)

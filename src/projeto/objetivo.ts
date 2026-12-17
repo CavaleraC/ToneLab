@@ -6,9 +6,12 @@ import { contarAtivas } from './textos.ts'
 export const ehPushPull = (x: Peca): boolean =>
   x.tipo === 'potenciometro' ? !!x.pushPull : x.tipo === 'chave' && x.formato === 'push-pull'
 
-/** A primeira chave que não seja push-pull comanda a barra de posições e o objetivo. Sem ela, o primeiro push-pull. */
+/** Push-pull ou mini toggle: muda a ligação, mas não escolhe os captadores. */
+export const ehAuxiliar = (x: Peca): boolean => ehPushPull(x) || (x.tipo === 'chave' && x.formato === 'mini')
+
+/** A primeira chave que não seja auxiliar comanda a barra de posições e o objetivo. Sem ela, a primeira auxiliar. */
 export function chavePrincipal(p: Pick<Projeto, 'pecas'>): Seletor | undefined {
-  const peca = p.pecas.find((x) => x.tipo === 'chave' && !ehPushPull(x)) ?? p.pecas.find(ehPushPull)
+  const peca = p.pecas.find((x) => x.tipo === 'chave' && !ehAuxiliar(x)) ?? p.pecas.find(ehAuxiliar)
   return peca && seletorDe(peca)
 }
 
@@ -29,8 +32,8 @@ export function testarPosicoes(p: Projeto): LinhaPosicao[] {
       x.tipo === 'potenciometro' && x.funcao === 'outro' && todos[x.id] !== undefined ? [[x.id, todos[x.id]!]] : [],
     ),
   )
-  // O objetivo descreve a guitarra com os push-pulls abaixados.
-  const puxado = p.pecas.some((x) => ehPushPull(x) && x.id !== principal?.id && (outras[x.id] ?? 1) !== 1)
+  // O objetivo descreve a guitarra com os push-pulls abaixados e os mini toggles na posição 1.
+  const puxado = p.pecas.some((x) => ehAuxiliar(x) && x.id !== principal?.id && (outras[x.id] ?? 1) !== 1)
   return Array.from({ length: principal?.posicoes.length ?? 1 }, (_, i) => {
     const resultado = testar(circuito, { chaves: principal ? { ...outras, [principal.id]: i + 1 } : {}, giros })
     const desejado = principal && !puxado && p.objetivo?.chave === principal.id ? p.objetivo.linhas[i] : undefined

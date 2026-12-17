@@ -58,6 +58,28 @@ describe.each(MODELOS.map((m) => [m.nome, m.criar()] as const))('modelo %s', (no
       }
     }
   })
+
+  it('nenhum fio anda sobre outro', () => {
+    for (const porTras of [false, true]) {
+      const trechos = [...rotasDe(p, p.posicoes, porTras)].flatMap(([id, r]) =>
+        r.slice(1).flatMap((b, i) => {
+          const a = r[i]!
+          const emPe = a.x === b.x
+          // O leque é inclinado e fica de fora.
+          if (!emPe && a.y !== b.y) return []
+          const [fixo, u, v] = emPe ? [a.x, a.y, b.y] : [a.y, a.x, b.x]
+          return [{ id, emPe, fixo, ini: Math.min(u, v), fim: Math.max(u, v) }]
+        }),
+      )
+      const juntos = trechos.flatMap((a, i) =>
+        trechos
+          .slice(i + 1)
+          .filter((b) => a.id !== b.id && a.emPe === b.emPe && Math.abs(a.fixo - b.fixo) < 6 && Math.min(a.fim, b.fim) - Math.max(a.ini, b.ini) > 4)
+          .map((b) => `${a.id} e ${b.id}`),
+      )
+      expect(juntos).toEqual([])
+    }
+  })
 })
 
 describe('dois push-pulls', () => {

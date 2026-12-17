@@ -43,7 +43,7 @@ export function PainelPecas({ aoAdicionar }: Props) {
       {GRUPOS.map((g) => (
         <section key={g} className="pb-2">
           <h2 className="px-1 pb-1 text-sm font-semibold">{g}</h2>
-          <ul className={`grid gap-1 ${g === 'Saída e terra' ? 'grid-cols-3' : 'grid-cols-2'}`}>
+          <ul className="grid grid-cols-2 gap-1">
             {FAMILIAS.filter((f) => f.grupo === g).map((f) => (
               <li key={f.id}>
                 {ehCaptador(f) || itensDa(f).length > 1 ? (

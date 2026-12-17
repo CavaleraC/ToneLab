@@ -64,7 +64,7 @@ function Formulario({ inicial, aoGuardar }: { inicial: CaptadorProprio; aoGuarda
     ? [['a.mais', '+'], ['a.menos', '−']]
     : doisFios
       ? [['a.mais', '+'], ['b.menos', '−']]
-      : [['a.mais', '1+'], ['a.menos', '1−'], ['b.mais', '2+'], ['b.menos', '2−']]
+      : [['a.mais', 'North Coil +'], ['a.menos', 'North Coil −'], ['b.mais', 'South Coil +'], ['b.menos', 'South Coil −']]
 
   const valores = { r1: ler(r1, 1e-3), r2: ler(r2, 1e-3), l: ler(l, 1), c: ler(c, 1e12) }
   const erros = {
@@ -126,7 +126,7 @@ function Formulario({ inicial, aoGuardar }: { inicial: CaptadorProprio; aoGuarda
         {humbucker && (
           <label className="mt-2 flex items-start gap-2">
             <input type="checkbox" className="mt-0.5 accent-baquelite" checked={doisFios} onChange={(e) => setDoisFios(e.target.checked)} />
-            Tem só 2 fios (ou 1 fio e malha). As bobinas já vêm ligadas por dentro, e não dá para fazer split.
+            Tem só + e −, além do shield. As bobinas já vêm ligadas por dentro, e não dá para fazer split.
           </label>
         )}
       </fieldset>
@@ -141,14 +141,14 @@ function Formulario({ inicial, aoGuardar }: { inicial: CaptadorProprio; aoGuarda
         )}
         <div className="grid grid-cols-2 items-start gap-3">
           <Campo
-            rotulo={duas ? 'Bobina 1 (kΩ)' : humbucker ? 'Total, em série (kΩ)' : 'Total (kΩ)'}
+            rotulo={duas ? 'North Coil (kΩ)' : humbucker ? 'Total, em série (kΩ)' : 'Total (kΩ)'}
             erro={erro('r1')}
             nota={humbucker && !duas ? 'Cada bobina fica com a metade.' : undefined}
           >
             {(p) => <input {...p} name="r1" inputMode="decimal" value={r1} onChange={(e) => setR1(e.target.value)} />}
           </Campo>
           {duas && (
-            <Campo rotulo="Bobina 2 (kΩ)" erro={erro('r2')}>
+            <Campo rotulo="South Coil (kΩ)" erro={erro('r2')}>
               {(p) => <input {...p} name="r2" inputMode="decimal" value={r2} onChange={(e) => setR2(e.target.value)} />}
             </Campo>
           )}
@@ -184,7 +184,7 @@ function Formulario({ inicial, aoGuardar }: { inicial: CaptadorProprio; aoGuarda
         <legend className="pb-1 font-semibold">Cor de cada fio (opcional)</legend>
         <div className="grid grid-cols-4 gap-3">
           {pinos.map(([pino, rotulo]) => (
-            <Campo key={pino} rotulo={`Pino ${rotulo}`}>
+            <Campo key={pino} rotulo={rotulo.length > 1 ? rotulo : `Pino ${rotulo}`}>
               {(p) => (
                 <select
                   {...p}
@@ -206,6 +206,7 @@ function Formulario({ inicial, aoGuardar }: { inicial: CaptadorProprio; aoGuarda
             </Campo>
           ))}
         </div>
+        {humbucker && <p className="pt-1 text-xs opacity-80">O shield é a malha do cabo, sem cor. Ele já vem na peça.</p>}
         {humbucker && !doisFios && (
           <div className="mt-2 flex flex-wrap items-center gap-2">
             {CORES_POR_MARCA.map((m) => (

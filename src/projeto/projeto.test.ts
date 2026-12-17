@@ -208,7 +208,7 @@ it('textos', () => {
   expect([null, 0, 999.7, 1e6].map(formatarOhms)).toEqual(['Aberto', '0 Ω', '1,00 kΩ', '1,00 MΩ'])
   expect(['7,27', '7.27', ' 8 ', '0', '-1', '1e3', '', '9'.repeat(307)].map(lerNumero)).toEqual([7.27, 7.27, 8, null, null, null, null, null])
   const { pecas } = projetoHsh()
-  expect(nomeDoTerminal(pecas, 'ponte.b.menos')).toBe('Ponte, bobina 2 −')
+  expect(nomeDoTerminal(pecas, 'ponte.b.menos')).toBe('Ponte, South Coil −')
   expect(nomeDoTerminal(pecas, 'chave.A1')).toBe('Chave A1')
 })
 

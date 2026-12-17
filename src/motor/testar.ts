@@ -42,6 +42,9 @@ function positivo(valor: number): boolean {
 /** Inclui os pontos internos que um captador de 2 condutores não deixa soldar. */
 const todosDoCaptador = (c: Captador) => c.bobinas.flatMap((b) => [`${c.id}.${b.id}.mais`, `${c.id}.${b.id}.menos`])
 
+/** A malha do cabo do humbucker. Não toca em nenhuma bobina: só os fios a ligam a algo. */
+const shieldDe = (c: Captador) => (c.bobinas.length > 1 ? [`${c.id}.shield`] : [])
+
 /** A chave da peça: ela mesma, ou a que vem no potenciômetro push-pull. */
 export function seletorDe(peca: Peca): Seletor | undefined {
   if (peca.tipo === 'chave') return peca
@@ -53,9 +56,12 @@ export function seletorDe(peca: Peca): Seletor | undefined {
 export function terminaisDe(peca: Peca): string[] {
   switch (peca.tipo) {
     case 'captador':
-      return peca.condutores === 2
-        ? [`${peca.id}.${peca.bobinas[0]!.id}.mais`, `${peca.id}.${peca.bobinas.at(-1)!.id}.menos`]
-        : todosDoCaptador(peca)
+      return [
+        ...(peca.condutores === 2
+          ? [`${peca.id}.${peca.bobinas[0]!.id}.mais`, `${peca.id}.${peca.bobinas.at(-1)!.id}.menos`]
+          : todosDoCaptador(peca)),
+        ...shieldDe(peca),
+      ]
     case 'potenciometro':
       return ['1', '2', '3', ...(peca.pushPull?.terminais ?? [])].map((t) => `${peca.id}.${t}`)
     case 'chave':
@@ -258,7 +264,7 @@ function montar(
   const uf = new UniaoBusca()
   const indice = new Map<string, number>()
   for (const peca of circuito.pecas) {
-    for (const t of peca.tipo === 'captador' ? todosDoCaptador(peca) : terminaisDe(peca)) indice.set(t, uf.criar())
+    for (const t of peca.tipo === 'captador' ? [...todosDoCaptador(peca), ...shieldDe(peca)] : terminaisDe(peca)) indice.set(t, uf.criar())
   }
   const idx = (t: string) => indice.get(t)!
 
@@ -729,20 +735,20 @@ function agruparFios(circuito: Circuito): (terminal: string) => Set<string> {
 
 /**
  * Terminal solto: seus fios não chegam a nenhuma outra peça. Pontos de emenda não
- * contam como peça, nem o outro terminal da mesma bobina. Um potenciômetro pode
+ * contam como peça, nem o shield, nem o outro terminal da mesma bobina. Um potenciômetro pode
  * ter um terminal livre, mas não dois.
  */
 function terminaisSoltos(
   circuito: Circuito,
   ilhas: (terminal: string) => Set<string>,
 ): { id: string; nome: string }[] {
-  const pontos = new Set(circuito.pecas.filter((p) => p.tipo === 'ponto').map((p) => p.id))
+  const pontos = new Set(circuito.pecas.flatMap((p) => (p.tipo === 'ponto' ? [p.id] : p.tipo === 'captador' ? shieldDe(p) : [])))
   const isolado = (t: string, proprios: string[]) =>
     [...ilhas(t)].every((x) => x === t || pontos.has(x) || proprios.includes(x))
 
   return circuito.pecas.flatMap((p) => {
     if (p.tipo === 'captador' && p.condutores === 2) {
-      const par = terminaisDe(p)
+      const par = terminaisDe(p).filter((t) => !pontos.has(t))
       return par.filter((t) => isolado(t, par)).map((id) => ({ id, nome: `${p.nome} ${id.endsWith('.mais') ? '+' : '−'}` }))
     }
     if (p.tipo === 'captador') {

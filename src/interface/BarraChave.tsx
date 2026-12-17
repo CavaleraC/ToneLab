@@ -1,5 +1,5 @@
 import { useLoja } from '../projeto/loja.ts'
-import { ehPushPull } from '../projeto/objetivo.ts'
+import { ehAuxiliar, ehPushPull } from '../projeto/objetivo.ts'
 import { descreverAtivas, formatarOhms } from '../projeto/textos.ts'
 import { DialogoObjetivo } from './DialogoObjetivo.tsx'
 import { Giro } from './Giro.tsx'
@@ -12,7 +12,9 @@ export function BarraChave() {
   const atual = useLoja((s) => (principal ? (s.projeto.estado.chaves[principal.id] ?? 1) : 1))
   const posicionar = useLoja((s) => s.posicionar)
   const total = principal?.posicoes.length ?? 1
-  const temPushPull = pecas.some((p) => ehPushPull(p) && p.id !== principal?.id)
+  const auxiliares = pecas.filter((p) => ehAuxiliar(p) && p.id !== principal?.id)
+  const temPushPull = auxiliares.some(ehPushPull)
+  const minis = auxiliares.filter((p) => !ehPushPull(p))
   const pots = pecas.filter((p) => p.tipo === 'potenciometro')
 
   return (
@@ -53,18 +55,22 @@ export function BarraChave() {
         {principal && linhas.length > 0 && (
           <div className="flex items-center justify-between gap-4 pt-1 text-[13px]">
             <span className="opacity-75">Teste com volume e tone no 10. Teclas 1 a {total} mudam a posição.
-              {temPushPull && ' Os push-pulls valem como estão; o objetivo é com eles abaixados.'}</span>
+              {temPushPull && ' Os push-pulls valem como estão; o objetivo é com eles abaixados.'}
+              {minis.length > 0 && ' O mini toggle vale como está; o objetivo é com ele na posição 1.'}</span>
             <DialogoObjetivo chave={principal} />
           </div>
         )}
       </section>
-      {pots.length > 0 && (
+      {pots.length + minis.length > 0 && (
         <section
           aria-label="Botões"
           className="flex max-w-[38%] shrink-0 items-center gap-5 overflow-x-auto border-l border-baquelite/15 px-5"
         >
           {pots.map((p) => (
             <BotaoComValor key={p.id} id={p.id} nome={p.nome} puxa={!!p.pushPull} />
+          ))}
+          {minis.map((p) => (
+            <BotaoDoMini key={p.id} id={p.id} nome={p.nome} />
           ))}
         </section>
       )}
@@ -78,6 +84,30 @@ function Objetivo({ faltas }: { faltas: string[] }) {
     <span className="text-[13px] leading-tight font-semibold text-balance">
       <span className="text-orange-drop">✘</span> {faltas.join('. ')}
     </span>
+  )
+}
+
+function BotaoDoMini({ id, nome }: { id: string; nome: string }) {
+  const posicao = useLoja((s) => s.projeto.estado.chaves[id] ?? 1)
+  const posicionar = useLoja((s) => s.posicionar)
+  return (
+    <div role="group" aria-label={nome} className="flex flex-col items-center gap-2">
+      <span className="rotulo text-sm whitespace-nowrap">{nome}</span>
+      <div className="flex gap-1">
+        {[1, 2].map((n) => (
+          <button
+            key={n}
+            type="button"
+            aria-pressed={posicao === n}
+            aria-label={`${nome}, posição ${n}`}
+            className="rounded border border-baquelite/25 px-3 py-1 text-sm hover:bg-escudo aria-pressed:border-baquelite aria-pressed:bg-baquelite aria-pressed:text-camada"
+            onClick={() => posicionar(id, n)}
+          >
+            {n}
+          </button>
+        ))}
+      </div>
+    </div>
   )
 }
 

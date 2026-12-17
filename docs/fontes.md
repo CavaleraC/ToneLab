@@ -32,10 +32,20 @@ Consulta em 16/12/2026. Arquivos marcados com (local) estão em `referencias/man
 
 ## Cores dos fios de humbucker
 
-| Marca | Quente | Série (juntar) | Terra | Fonte |
+[Tabela de cores da Bare Knuckle](https://www.bareknucklepickups.co.uk/upload/support/Humbucker_Colour_Code_Conversion_Chart_1940bd0.pdf), 2008, lida no PDF. N+ é o início da bobina norte, N− o fim dela, S+ o fim da sul e S− o início da sul.
+
+| Marca | N+ | N− | S+ | S− |
 |---|---|---|---|---|
-| DiMarzio | Vermelho | Preto + branco | Verde + malha | Diagrama oficial acima |
-| Seymour Duncan | Preto | Branco + vermelho | Verde + malha | [Sweetwater](https://www.sweetwater.com/insync/humbucker-wiring/) e [Premier Guitar](https://www.premierguitar.com/diy/mod-garage/humbucker-wiring-options), por resumo de busca. **Conferir no site da marca** |
+| DiMarzio | vermelho | preto | branco | verde |
+| Seymour Duncan | preto | branco | vermelho | verde |
+| Gibson | vermelho | branco | verde | preto |
+| Fender | verde | branco | preto | vermelho |
+| Fralin | branco | vermelho | verde | preto |
+| Bare Knuckle | vermelho | verde | branco | preto |
+
+A tabela é de terceiros para todas as marcas, menos a Bare Knuckle: selo Aproximado. O vermelho e o verde da DiMarzio também estão no diagrama oficial acima.
+
+**Shield:** é a malha do cabo. No programa, é um pino à parte do humbucker, vai ao terra e não toca nas bobinas. Por isso não muda a leitura nem o som.
 
 ## Captadores medidos: Universidade de Illinois
 
@@ -78,6 +88,44 @@ Lidos só em trechos. Ler antes da fase 6.
 
 O potenciômetro e a chave não têm ligação elétrica por dentro ([StewMac](https://www.stewmac.com/video-and-ideas/online-resources/learn-about-guitar-pickups-and-electronics-and-wiring/wiring-the-cts-dpdt-push-pull-pot), por resumo). Os nomes A0, A1, A2, B0, B1 e B2 são do Tone Lab: o datasheet não numera os pinos da chave.
 
+## Chave de 24 terminais (Super Switch) e mini toggle
+
+| Peça | Dado | Fonte |
+|---|---|---|
+| Super Switch | 4 polos com 6 terminais cada: 1 comum e 5 posições | [Premier Guitar](https://www.premierguitar.com/gear/introducing-fenders-5-way-super-switch) |
+| Super Switch | Duas filas de 12 pinos, na ordem `C 5 4 3 2 1 \| 5 4 3 2 1 C`. Cada posição fecha um só terminal | [Guitar Wiring Blog](https://guitarwiring.blogspot.com/2011/01/super-switch-connections-5-way-4-pole.html), pelo diagrama. Selo Aproximado |
+| Mini toggle on-on | 2 posições, 6 terminais, comum no meio de cada polo. Fecha 2-1 e 5-4 de um lado, 2-3 e 5-6 do outro | C&K 7201, por resumo de busca. Selo Aproximado |
+
+Nomes dos pinos (A0, A1...) são do Tone Lab. O lado que fecha em cada posição da alavanca precisa ser conferido na peça, com o multímetro.
+
+## Capacitores de tone
+
+| Peça | Tipo | Tensão | Tolerância | Fonte |
+|---|---|---|---|---|
+| Disco de 22 nF | Cerâmico | 100 V | ±20% | Aproximado, como o disco da Fender |
+| Disco de 47 nF, Warmoth | Cerâmico | 50 V | não informada | Por resumo de busca |
+| Disco de 50 nF, Fender | Cerâmico | 100 V | ±20% | Por resumo de busca |
+| Emerson 15, 22 e 47 nF | Papel em óleo | 300 V | ±10% só no de 22 nF | [StewMac](https://www.stewmac.com/electronics/components-and-parts/capacitors-and-resistors/emerson-paper-in-oil-tone-capacitors/); tolerância pela Guitar Center, por resumo de busca |
+| DiMarzio EP1022OF, 22 nF | Óleo mineral, sem citar papel | 50 V | ±10% | [DiMarzio](https://dimarzio.com/hardware/capacitors-resistors/oil-filled-capacitor). Selo Fabricante |
+| Jupiter Bumblebee, 22 nF | Papel em óleo | 400 V | ±10% | Por resumo de busca |
+| Hosco, 22 nF | Papel em óleo | 630 V | ±10% | [Northwest Guitars](https://northwestguitars.co.uk/products/hosco-paper-in-oil-capacitor-cylinder-022uf) |
+
+As cores padrão (cerâmico laranja, papel em óleo azul) são escolha do projeto. Na vida real, variam por marca: na StewMac, o Emerson é verde, amarelo ou vermelho, conforme o valor.
+
+### O material muda o som? (para a fase do som)
+
+Conta nossa, com um humbucker de 16,43 kΩ e 8,33 H, potenciômetros de 500 kΩ, 22 nF e tone no 0. A coluna da direita é quanto muda o ponto onde a diferença é maior.
+
+| O que muda | Diferença |
+|---|---|
+| Perda do cerâmico, 2,5% (máximo da Vishay para o disco, por resumo de busca) | 0,24 dB |
+| Perda do papel em óleo, 1% (suposição) | 0,10 dB |
+| Capacitância +10% | 1,08 dB |
+| Capacitância −20% | 2,57 dB |
+| Capacitância +80%, o pior disco comum | 6,45 dB |
+
+Com o tone no 10, tudo fica abaixo de 0,1 dB. Ou seja: o que se ouve é o valor real do capacitor, não o material. Na fase do som, usar a tolerância; a perda entra como detalhe, com selo Aproximado. A tensão de trabalho não muda o som: o sinal da guitarra fica muito abaixo dela.
+
 ## Valores dos modelos (fase 4)
 
 | Item | Valor | Fonte |
@@ -102,6 +150,6 @@ Para a fase 6: [Mogami 2524](https://mogamicable.com/category/products/W2524.php
 | Chave de 3 posições e toggle | Contatos pelo uso comum (1, 2, 3 e 1, 1+2, 2); falta datasheet |
 | Push-pull de outras marcas | A StewMac avisa que os pinos da CTS ficam em outro lugar no corpo. Falta o datasheet da CTS e da Alpha |
 | Ordem dos pinos das chaves | Provisória no desenho. Falta datasheet ou foto da chave do usuário |
-| Cores do meio da DiMarzio | O diagrama junta preto e branco, sem dizer qual é de cada bobina |
+| Cores por marca | Só a tabela da Bare Knuckle, de 2008. Conferir no site de cada marca |
 | Tele | Nenhum captador de Tele com fonte no catálogo |
 | Resistência de cada bobina | Humbuckers têm bobinas um pouco diferentes; hoje supomos metade para cada |

@@ -1,4 +1,5 @@
 import { captadorDoCatalogo } from '../catalogo/pecas.ts'
+import { terminaisDe } from '../motor/testar.ts'
 import type { Origem, Peca } from '../motor/tipos.ts'
 import { corDoCaptador, corInicial } from '../projeto/editar.ts'
 import type { CorDeFio, Projeto } from '../projeto/esquema.ts'
@@ -7,10 +8,11 @@ import { hsh } from './hsh.ts'
 
 /** Na ordem dos fios do modelo. Captadores: cores da DiMarzio (docs/fontes.md). */
 const coresHsh: CorDeFio[] = [
-  'vermelho', 'branco', 'preto', 'verde',
+  'vermelho', 'preto', 'branco', 'verde',
   'preto', 'branco',
-  'vermelho', 'branco', 'preto', 'verde',
+  'vermelho', 'preto', 'branco', 'verde',
   'preto', 'amarelo', 'amarelo', 'preto', 'amarelo', 'cinza', 'preto', 'preto',
+  'cinza', 'cinza',
 ]
 
 export const projetoHsh = (): Projeto => ({
@@ -58,7 +60,7 @@ const pot = (id: string, nome: string, funcao: 'volume' | 'tone', resistencia: n
   origemCurva,
   ...(puxa && { pushPull: pushPull() }),
 })
-const capacitor = (id: string, nome = 'Capacitor'): Peca => ({ tipo: 'capacitor', id, nome, capacitancia: 22e-9, origem: com22nF })
+const capacitor = (id: string, nome = 'Capacitor'): Peca => ({ tipo: 'capacitor', id, nome, capacitancia: 22e-9, dieletrico: 'ceramico', origem: com22nF })
 const terra: Peca = { tipo: 'ponto', id: 'terra', nome: 'Terra', aterramento: true }
 const jack: Peca = { tipo: 'jack', id: 'jack', nome: 'Jack' }
 
@@ -72,6 +74,7 @@ type Par = [de: string, para: string]
 /** As cores vêm do captador quando conhecidas. No resto: preto no terra e amarelo no sinal. */
 function montar(nome: string, lugares: Lugar[], fios: Par[], objetivo: Projeto['objetivo']): Projeto {
   const pecas = lugares.map(([p]) => p)
+  const shields = pecas.flatMap((x) => terminaisDe(x).filter((t) => t.endsWith('.shield'))).map((t): Par => [t, 'terra'])
   return {
     formato: 'tonelab',
     versao: 1,
@@ -79,7 +82,7 @@ function montar(nome: string, lugares: Lugar[], fios: Par[], objetivo: Projeto['
     desenho: 2,
     pecas,
     posicoes: Object.fromEntries(lugares.map(([p, x, y]) => [p.id, { x, y }])),
-    fios: fios.map(([de, para], i) => {
+    fios: [...fios, ...shields].map(([de, para], i) => {
       const inicial = corInicial({ pecas }, [de, para])
       const cor = corDoCaptador({ pecas }, [de, para]) ?? (inicial === 'vermelho' ? 'amarelo' : inicial)
       return { id: `fio-${i + 1}`, de, para, cor }
@@ -244,7 +247,7 @@ export const projetoPushPull = (): Projeto =>
       [pot('volume', 'Volume', 'volume', 500e3, true), 380, 280],
       [pot('tone', 'Tone', 'tone', 500e3, true), 760, 280],
       [capacitor('cap'), 900, 560],
-      [{ tipo: 'capacitor', id: 'bleed-cap', nome: 'Treble bleed', capacitancia: 2e-9, origem: trebleBleed }, 500, 560],
+      [{ tipo: 'capacitor', id: 'bleed-cap', nome: 'Treble bleed', capacitancia: 2e-9, dieletrico: 'ceramico', origem: trebleBleed }, 500, 560],
       [{ tipo: 'resistor', id: 'bleed-res', nome: 'Treble bleed', resistencia: 100e3, origem: trebleBleed }, 680, 560],
       [terra, 200, 580],
       [jack, 1080, 560],
@@ -253,7 +256,7 @@ export const projetoPushPull = (): Projeto =>
       ['ponte.a.mais', 'chave.A1'], emenda('ponte'), ['ponte.b.menos', 'terra'],
       ['meio.a.mais', 'chave.A2'], ['meio.a.menos', 'terra'],
       ['braco.a.mais', 'chave.A3'], emenda('braco'), ['braco.b.menos', 'terra'],
-      // Puxado, A0 encontra A2: a emenda vai ao terra e sobra a bobina 1.
+      // Puxado, A0 encontra A2: a emenda vai ao terra e sobra a norte.
       ['ponte.b.mais', 'volume.A0'], ['volume.A2', 'terra'],
       ['braco.b.mais', 'tone.A0'], ['tone.A2', 'terra'],
       ['chave.A0', 'volume.3'], ['volume.1', 'terra'], ['volume.2', 'jack.ponta'],

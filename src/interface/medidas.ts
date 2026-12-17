@@ -12,6 +12,8 @@ export interface Lugar {
   rotulo: string
   /** Espaço para vários fios lado a lado. */
   largura: number
+  /** Pino na borda de cima, com o fio para o alto. */
+  acima?: true
 }
 
 export interface Medidas {
@@ -19,12 +21,17 @@ export interface Medidas {
   h: number
   /** Altura em que os pinos saem do corpo. */
   base: number
+  /** Altura do nome da peça, quando não fica no topo. */
+  nome?: number
   lugares: Lugar[]
 }
 
 /** Do corpo até o furo, e até a ponta do pino. */
 export const FURO = 20
 export const PINO = 28
+
+/** Super Switch: duas placas, cada uma com uma fila de pinos, e a alavanca entre elas. */
+export const SUPER = { topo: PINO + 2, placa: 48, metal: 74, base: 190 }
 
 export const comum = (t: string) => t.endsWith('0')
 const polo = (t: string) => t.slice(0, -1)
@@ -62,23 +69,26 @@ function deFrente(peca: Peca): Medidas {
   })
   switch (peca.tipo) {
     case 'captador': {
-      const pinos = terminaisDe(peca)
+      const todos = terminaisDe(peca)
+      const pinos = todos.filter((t) => !t.endsWith('.shield'))
+      const shield = todos.filter((t) => t.endsWith('.shield'))
       const varias = peca.bobinas.length > 1 && peca.condutores !== 2
-      return fila(
-        210,
-        120,
-        pinos.map((t, i) => {
+      return fila(210, 120, [
+        ...pinos.map((t, i): [string, number, string] => {
           const sinal = t.endsWith('.mais') ? '+' : '−'
-          const passo = 34
+          const passo = varias ? 32 : 34
           // Um vão maior separa os pares de cada bobina.
           const vao = (Math.floor(i / 2) - (pinos.length / 2 - 1) / 2) * 10
-          return [t, 105 + (i - (pinos.length - 1) / 2) * passo + vao, varias ? `${Math.floor(i / 2) + 1}${sinal}` : sinal]
+          const x = 105 + (i - (pinos.length - 1) / 2) * passo + vao - shield.length * 20
+          return [t, x, varias ? `${'NS'[Math.floor(i / 2)] ?? ''}${sinal}` : sinal]
         }),
-      )
+        ...shield.map((t): [string, number, string] => [t, varias ? 173 : 150, 'shield']),
+      ])
     }
     case 'chave': {
+      if (formatoDaChave(peca) === 'super') return superSwitch(peca)
       const pinos = ordemDosPinos(peca, formatoDaChave(peca) !== 'lamina')
-      const w = { lamina: Math.max(240, pinos.length * 30 + 60), toggle: 140, 'push-pull': pinos.length * 30 + 20 }[formatoDaChave(peca)]
+      const w = { super: 0, mini: 200, lamina: Math.max(240, pinos.length * 30 + 60), toggle: 140, 'push-pull': pinos.length * 30 + 20 }[formatoDaChave(peca)]
       return fila(
         Math.max(w, pinos.length * 30 + 20),
         124,
@@ -96,7 +106,8 @@ function deFrente(peca: Peca): Medidas {
       }
       return fila(110, 134, ['1', '2', '3'].map((n, i) => [`${peca.id}.${n}`, 27 + i * 28, n]))
     case 'capacitor':
-      return pernas(90, 118, [29, 61])
+      // O de papel em óleo é um cilindro deitado, com uma perna em cada ponta.
+      return peca.dieletrico === 'papel-oleo' ? pernas(150, 98, [14, 136]) : pernas(90, 118, [29, 61])
     case 'resistor':
       return pernas(110, 92, [14, 96])
     case 'jack':
@@ -105,12 +116,12 @@ function deFrente(peca: Peca): Medidas {
         [`${peca.id}.manga`, 78, 'manga'],
       ])
     case 'ponto': {
-      const w = peca.aterramento ? 104 : 80
+      const w = peca.formato === 'ponte' ? 170 : peca.aterramento ? 160 : 80
       return {
         w,
         h: 86,
         base: 58,
-        lugares: [{ terminal: peca.id, x: w / 2, y: 72, rotulo: '', largura: peca.aterramento ? 70 : 34 }],
+        lugares: [{ terminal: peca.id, x: w / 2, y: 72, rotulo: '', largura: peca.aterramento ? 128 : 34 }],
       }
     }
   }
@@ -122,6 +133,28 @@ function deFrente(peca: Peca): Medidas {
       lugares: ['a', 'b'].map((n, i) => ({ terminal: `${peca.id}.${n}`, x: xs[i]!, y, rotulo: n, largura: 6 })),
     }
   }
+}
+
+/** Como no diagrama da fonte: em cada fila, A0 A5…A1 e B5…B1 B0. A e B em cima, C e D embaixo. */
+function superSwitch(c: Chave): Medidas {
+  const polos = [...new Set(c.terminais.map(polo))]
+  const lugares = polos.flatMap((p, i) => {
+    const vias = c.terminais.filter((t) => polo(t) === p && !comum(t)).reverse()
+    const comuns = c.terminais.filter((t) => polo(t) === p && comum(t))
+    const direita = i % 2 === 1
+    const acima = i < 2
+    return (direita ? [...vias, ...comuns] : [...comuns, ...vias]).map(
+      (t, n): Lugar => ({
+        terminal: `${c.id}.${t}`,
+        x: (direita ? 250 : 30) + n * 30,
+        y: acima ? SUPER.topo - FURO : SUPER.base + FURO,
+        rotulo: t,
+        largura: 8,
+        ...(acima && { acima: true as const }),
+      }),
+    )
+  })
+  return { w: 430, h: SUPER.base + PINO + 2, base: SUPER.base, nome: 91, lugares }
 }
 
 /** Caminho de cada fio, pelo id. Aceita posições em curso, durante um arraste. */
@@ -140,7 +173,7 @@ export function rotasDe(
   }
   const ponta = (t: string) => {
     const l = pinos.get(t)!
-    return { terminal: t, ponto: { x: l.x, y: l.y }, peca: pecaDoTerminal(t), largura: l.largura }
+    return { terminal: t, ponto: { x: l.x, y: l.y }, peca: pecaDoTerminal(t), largura: l.largura, acima: l.acima }
   }
   return rotear(
     p.fios.filter((f) => pinos.has(f.de) && pinos.has(f.para)).map((f) => ({ id: f.id, de: ponta(f.de), para: ponta(f.para) })),

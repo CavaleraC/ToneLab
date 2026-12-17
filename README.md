@@ -28,11 +28,11 @@ Você precisa de Windows e [Node.js](https://nodejs.org) 22.12 ou mais novo.
 | | |
 |---|---|
 | 🔌 **Bancada** | Peças desenhadas com os pinos e os valores à vista, e fios que desviam das peças |
-| 🧰 **Peças por desenho** | Humbucker, single, P90, potenciômetro, chave e outras. Clique no desenho para escolher o modelo |
-| 🎚️ **Chave interativa** | Lâmina, toggle e potenciômetro push-pull, movidos com o mouse ou pelo teclado |
+| 🧰 **Peças por desenho** | Humbucker, single, P90, potenciômetro, chave, capacitor cerâmico ou de papel em óleo, ponte das cordas e outras. Clique no desenho para escolher o modelo |
+| 🎚️ **Chave interativa** | Lâmina, Super Switch de 24 terminais, toggle, mini toggle e potenciômetro push-pull, movidos com o mouse ou pelo teclado |
 | 🟢 **Bobinas ativas** | Só fica verde a bobina cujo sinal chega ao jack |
 | 📟 **Leitura no jack** | A resistência que o multímetro mostraria em cada posição |
-| 🔎 **Ohmímetro** | Mede entre dois pinos quaisquer: na saída do captador, em um botão ou onde você quiser |
+| 🔎 **Ohmímetro** | Mede entre dois pinos quaisquer. Você escolhe a ponta, vermelha ou preta, e move só ela |
 | 🩺 **Diagnóstico** | Avisa sobre circuito aberto, curto, terminal solto, terra solto, jack invertido e captador fora de fase |
 | 🎯 **Objetivo** | Você diz o que quer em cada posição e o programa marca o que já bate |
 | 🔄 **Ver por trás** | Espelha as peças como quem solda as vê, sem mudar a ligação |

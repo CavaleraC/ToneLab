@@ -24,6 +24,7 @@ export interface Valor {
  * |---------------|------------------------------------------------------|
  * | captador      | `<id>.<bobina>.mais` e `<id>.<bobina>.menos`         |
  * |               | com 2 condutores, só o primeiro `mais` e o último `menos` |
+ * |               | humbucker: também `<id>.shield`, a malha do cabo     |
  * | potenciometro | `<id>.1` (anti-horário), `<id>.2` (cursor), `<id>.3` |
  * |               | com push-pull, também os terminais da chave: `<id>.A0` |
  * | chave         | `<id>.<terminal>`                                    |
@@ -34,6 +35,7 @@ export interface Valor {
  */
 export type Terminal = string
 
+/** No humbucker, a primeira bobina é a norte e a segunda, a sul. */
 export interface Bobina {
   id: string
   nome: string
@@ -100,8 +102,11 @@ export interface Chave extends Contatos {
   tipo: 'chave'
   id: string
   nome: string
-  /** Só muda o desenho. Ausente: deduzido dos terminais. `push-pull` só em projetos antigos, sem o potenciômetro. */
-  formato?: 'lamina' | 'toggle' | 'push-pull'
+  /**
+   * Muda o desenho. Ausente: deduzido dos terminais. `mini` não comanda a barra de posições
+   * se houver outra chave. `push-pull` só em projetos antigos, sem o potenciômetro.
+   */
+  formato?: 'lamina' | 'super' | 'toggle' | 'mini' | 'push-pull'
   /** De onde veio a tabela de contatos. */
   origem?: Origem
 }
@@ -109,12 +114,22 @@ export interface Chave extends Contatos {
 /** O que muda de posição: uma chave ou a parte push-pull de um potenciômetro. */
 export type Seletor = Contatos & { id: string; nome: string }
 
+export type Dieletrico = 'ceramico' | 'papel-oleo'
+
 export interface Capacitor {
   tipo: 'capacitor'
   id: string
   nome: string
   capacitancia: number
   origem: Origem
+  /** Ausente: tipo não informado, como em projetos antigos. */
+  dieletrico?: Dieletrico
+  /** Volts. Só para registro: não entra no teste. */
+  tensao?: Valor
+  /** Em %, para menos e para mais. Só para registro: não entra no teste. */
+  tolerancia?: { menos: number; mais: number; origem: Origem }
+  /** Cor do corpo. Ausente: a padrão do tipo. */
+  cor?: string
 }
 
 export interface Resistor {
@@ -137,6 +152,8 @@ export interface Ponto {
   nome: string
   /** Carcaças, ponte e blindagem: deve ir à manga do jack. */
   aterramento?: boolean
+  /** Só muda o desenho: a ponte, por onde as cordas vão ao terra. */
+  formato?: 'ponte'
 }
 
 export type Peca = Captador | Potenciometro | Chave | Capacitor | Resistor | Jack | Ponto

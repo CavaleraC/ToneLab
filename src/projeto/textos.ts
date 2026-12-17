@@ -37,7 +37,8 @@ export function nomeDoTerminal(pecas: Peca[], terminal: string): string {
   if (p.tipo === 'ponto') return p.nome
   const fim = partes.at(-1)!
   if (p.tipo !== 'captador') return `${p.nome} ${fim}`
-  const bobina = p.bobinas.length > 1 && p.condutores !== 2 ? `, ${p.bobinas.find((b) => b.id === partes[1])?.nome.toLowerCase()}` : ''
+  if (fim === 'shield') return `${p.nome}, Shield`
+  const bobina = p.bobinas.length > 1 && p.condutores !== 2 ? `, ${p.bobinas.find((b) => b.id === partes[1])?.nome}` : ''
   return `${p.nome}${bobina} ${fim === 'mais' ? '+' : '−'}`
 }
 

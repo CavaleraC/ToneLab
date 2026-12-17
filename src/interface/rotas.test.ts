@@ -61,13 +61,31 @@ describe('rotas dos fios', () => {
       const rotas = rotasDe(p, p.posicoes, porTras)
       expect(rotas.size).toBe(p.fios.length)
       expect(cruzamentos(p, rotas)).toEqual([])
-      // Só linhas retas, e saindo do pino para baixo.
+      // Só linhas retas, fora o leque de quem divide o pino com outros fios, e saindo do pino para baixo.
       for (const r of rotas.values()) {
-        expect(r[1]!.x).toBe(r[0]!.x)
         expect(r[1]!.y).toBeGreaterThan(r[0]!.y)
-        expect(r.slice(1).every((q, i) => q.x === r[i]!.x || q.y === r[i]!.y)).toBe(true)
+        const tortos = r.slice(1).flatMap((q, i) => (q.x === r[i]!.x || q.y === r[i]!.y ? [] : [i]))
+        expect(tortos.every((i) => i === 0 || i === r.length - 2)).toBe(true)
       }
     }
+  })
+
+  it('fios do mesmo pino saem do centro dele e se abrem antes de virar', () => {
+    const p = projetoHsh()
+    const rotas = rotasDe(p, p.posicoes, false)
+    const vezes = new Map<string, number>()
+    for (const t of p.fios.flatMap((f) => [f.de, f.para])) vezes.set(t, (vezes.get(t) ?? 0) + 1)
+    const [terminal, n] = [...vezes].find(([t, q]) => q > 1 && t !== 'terra')!
+    const peca = p.pecas.find((x) => terminal.startsWith(`${x.id}.`))!
+    const lugar = medidas(peca).lugares.find((l) => l.terminal === terminal)!
+    const chegadas = p.fios.flatMap((f) => {
+      const r = rotas.get(f.id)!
+      return [...(f.de === terminal ? [r] : []), ...(f.para === terminal ? [[...r].reverse()] : [])]
+    })
+    expect(chegadas).toHaveLength(n)
+    for (const r of chegadas) expect(r[0]!.x).toBe(p.posicoes[peca.id]!.x + lugar.x)
+    const abertos = chegadas.map((r) => r[1]!.x).sort((a, b) => a - b)
+    for (let i = 1; i < n; i++) expect(abertos[i]! - abertos[i - 1]!).toBeGreaterThanOrEqual(8)
   })
 })
 

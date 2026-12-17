@@ -1,13 +1,14 @@
 import { useId, useState, type ReactNode } from 'react'
 import { terminaisDe } from '../motor/testar.ts'
-import type { Captador, Chave, Origem, Peca, Valor } from '../motor/tipos.ts'
+import { DIELETRICOS } from '../catalogo/pecas.ts'
+import type { Capacitor, Captador, Chave, Dieletrico, Origem, Peca, Valor } from '../motor/tipos.ts'
 import { juntarPushPull, ligar, mudarPushPull, pintarFio, podeLigar, remover, trocarPeca } from '../projeto/editar.ts'
 import { pushPull } from '../modelos/chaves.ts'
-import { CORES_DE_FIO } from '../projeto/esquema.ts'
+import { CORES_DE_CAPACITOR, CORES_DE_FIO } from '../projeto/esquema.ts'
 import { useLoja } from '../projeto/loja.ts'
 import { lerNumero, nomeDoTerminal } from '../projeto/textos.ts'
 import type { Selecao } from './Bancada.tsx'
-import { TINTA } from './cores.ts'
+import { CAPACITOR, corDoCapacitor, TINTA } from './cores.ts'
 
 const seu: Origem = { selo: 'Seu', fonte: 'Digitado por você' }
 
@@ -41,7 +42,7 @@ export function Propriedades({ selecao }: { selecao: Selecao }) {
               {CORES_DE_FIO.map((cor) => (
                 <label
                   key={cor}
-                  className="flex items-center gap-1.5 rounded-md border border-baquelite/25 px-2 py-1 has-checked:border-baquelite has-checked:bg-escudo has-focus-visible:outline-2"
+                  className="relative flex items-center gap-1.5 rounded-md border border-baquelite/25 px-2 py-1 has-checked:border-baquelite has-checked:bg-escudo has-focus-visible:outline-2"
                 >
                   <input
                     type="radio"
@@ -123,6 +124,7 @@ function PropriedadesDaPeca({ peca }: { peca: Peca }) {
           origem={peca.origem}
         />
       )}
+      {peca.tipo === 'capacitor' && <DadosDoCapacitor peca={peca} trocar={trocar} />}
       {peca.tipo === 'potenciometro' && (
         <>
           <Campo rotulo="Função">
@@ -174,7 +176,10 @@ function PropriedadesDaPeca({ peca }: { peca: Peca }) {
           )}
         </div>
       )}
-      {peca.tipo === 'ponto' && (
+      {peca.tipo === 'ponto' && peca.formato === 'ponte' && (
+        <p>Leva as cordas ao terra. Não muda a leitura nem o som no teste.</p>
+      )}
+      {peca.tipo === 'ponto' && peca.formato !== 'ponte' && (
         <label className="flex items-start gap-2">
           <input
             type="checkbox"
@@ -186,6 +191,85 @@ function PropriedadesDaPeca({ peca }: { peca: Peca }) {
         </label>
       )}
       <Ligacoes peca={peca} />
+    </>
+  )
+}
+
+function DadosDoCapacitor({ peca, trocar }: { peca: Capacitor; trocar: (nova: Peca) => void }) {
+  const atual = corDoCapacitor(peca)
+  const { tolerancia } = peca
+  return (
+    <>
+      <Campo rotulo="Tipo">
+        {(id) => (
+          <select
+            id={id}
+            className="campo"
+            value={peca.dieletrico ?? ''}
+            onChange={(e) => trocar({ ...peca, dieletrico: e.target.value as Dieletrico })}
+          >
+            {!peca.dieletrico && (
+              <option value="" disabled>
+                Não informado
+              </option>
+            )}
+            {(Object.keys(DIELETRICOS) as Dieletrico[]).map((d) => (
+              <option key={d} value={d}>
+                {DIELETRICOS[d]}
+              </option>
+            ))}
+          </select>
+        )}
+      </Campo>
+      <CampoNumero
+        rotulo="Tensão de trabalho (V)"
+        valor={peca.tensao?.valor}
+        aoMudar={(n) => trocar({ ...peca, tensao: { valor: n, origem: seu } })}
+        origem={peca.tensao?.origem}
+      />
+      <div>
+        <div className="grid grid-cols-2 items-start gap-2">
+          <CampoNumero
+            rotulo="Tolerância − (%)"
+            valor={tolerancia?.menos}
+            maximo={100}
+            aoMudar={(n) => trocar({ ...peca, tolerancia: { menos: n, mais: tolerancia?.mais ?? n, origem: seu } })}
+          />
+          <CampoNumero
+            rotulo="Tolerância + (%)"
+            valor={tolerancia?.mais}
+            maximo={1000}
+            aoMudar={(n) =>
+              trocar({ ...peca, tolerancia: { menos: tolerancia?.menos ?? Math.min(n, 100), mais: n, origem: seu } })
+            }
+          />
+        </div>
+        <p className="pt-0.5 text-xs opacity-80">
+          {tolerancia && `${tolerancia.origem.selo}: ${tolerancia.origem.fonte}. `}
+          Tensão e tolerância são só para registro: não mudam o teste.
+        </p>
+      </div>
+      <fieldset>
+        <legend className="pb-1">Cor do corpo</legend>
+        <div className="flex flex-wrap gap-2">
+          {CORES_DE_CAPACITOR.map((cor) => (
+            <label
+              key={cor}
+              className="relative flex items-center gap-1.5 rounded-md border border-baquelite/25 px-2 py-1 has-checked:border-baquelite has-checked:bg-escudo has-focus-visible:outline-2"
+            >
+              <input
+                type="radio"
+                name="cor-do-capacitor"
+                className="sr-only"
+                checked={atual === cor}
+                onChange={() => trocar({ ...peca, cor })}
+              />
+              <span className="size-3.5 rounded-full border border-baquelite" style={{ background: CAPACITOR[cor].corpo }} />
+              {cor}
+            </label>
+          ))}
+        </div>
+      </fieldset>
     </>
   )
 }
@@ -334,7 +418,7 @@ function Ligacoes({ peca }: { peca: Peca }) {
   )
 }
 
-function Campo({ rotulo, nota, children }: { rotulo: string; nota?: string; children: (id: string) => ReactNode }) {
+function Campo({ rotulo, nota, children }: { rotulo: string; nota?: string | undefined; children: (id: string) => ReactNode }) {
   const id = useId()
   return (
     <div>
@@ -349,29 +433,41 @@ function Campo({ rotulo, nota, children }: { rotulo: string; nota?: string; chil
 
 interface CampoNumeroProps {
   rotulo: string
-  valor: number
+  /** `undefined` = não informado. */
+  valor: number | undefined
   aoMudar: (n: number) => void
-  origem: Origem
+  /** Ausente: a nota fica por conta de quem usa. */
+  origem?: Origem | undefined
+  maximo?: number
 }
 
 /** Só grava ao sair do campo ou com Enter, e só se for um número válido. */
-function CampoNumero({ rotulo, valor, aoMudar, origem }: CampoNumeroProps) {
-  const escrito = valor.toLocaleString('pt-BR', { maximumFractionDigits: 4, useGrouping: false })
+function CampoNumero({ rotulo, valor, aoMudar, origem, maximo = 1e6 }: CampoNumeroProps) {
+  const escrito = valor?.toLocaleString('pt-BR', { maximumFractionDigits: 4, useGrouping: false }) ?? ''
+  const ler = (t: string) => {
+    const n = lerNumero(t)
+    return n !== null && n <= maximo ? n : null
+  }
   const [rascunho, setRascunho] = useState<string | null>(null)
   const texto = rascunho ?? escrito
-  const invalido = rascunho !== null && lerNumero(rascunho) === null
+  const invalido = rascunho !== null && rascunho !== escrito && ler(rascunho) === null
 
   const gravar = () => {
-    const n = rascunho === null ? null : lerNumero(rascunho)
+    if (rascunho === escrito) return setRascunho(null)
+    const n = rascunho === null ? null : ler(rascunho)
     if (n !== null) {
-      if (rascunho !== escrito) aoMudar(n)
+      aoMudar(n)
       setRascunho(null)
     }
   }
   return (
     <Campo
       rotulo={rotulo}
-      nota={invalido ? 'Digite um número de 0,000001 a 1.000.000.' : `${origem.selo}: ${origem.fonte}`}
+      nota={
+        invalido
+          ? `Digite um número de 0,000001 a ${maximo.toLocaleString('pt-BR')}.`
+          : origem && `${origem.selo}: ${origem.fonte}`
+      }
     >
       {(id) => (
         <input
@@ -379,6 +475,7 @@ function CampoNumero({ rotulo, valor, aoMudar, origem }: CampoNumeroProps) {
           className="campo"
           inputMode="decimal"
           value={texto}
+          placeholder="Não informado"
           aria-invalid={invalido}
           onChange={(e) => setRascunho(e.target.value)}
           onBlur={gravar}

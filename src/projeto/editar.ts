@@ -73,6 +73,8 @@ export function podeLigar(p: Projeto, de: string, para: string, ignorar?: string
 /** Cor do primeiro fio de captador com cor informada. */
 export function corDoCaptador(p: Pick<Projeto, 'pecas'>, terminais: string[]): CorDeFio | undefined {
   for (const t of terminais) {
+    // Malha nua, cor de metal.
+    if (t.endsWith('.shield')) return 'cinza'
     const c = p.pecas.find((x) => x.id === pecaDoTerminal(t))
     const cor = c?.tipo === 'captador' ? c.cores?.[t.slice(c.id.length + 1)] : undefined
     if (cor) return cor as CorDeFio

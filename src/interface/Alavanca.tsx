@@ -11,7 +11,7 @@ interface Props {
 }
 
 /** Passo entre posições, em unidades do desenho. */
-const PASSO = { lamina: 34, toggle: 26, 'push-pull': 22 }
+const PASSO = { lamina: 34, super: 34, toggle: 26, mini: 40, 'push-pull': 22 }
 
 /**
  * A alavanca segue o ponteiro e encaixa na posição mais próxima ao soltar.
@@ -20,8 +20,12 @@ const PASSO = { lamina: 34, toggle: 26, 'push-pull': 22 }
 export function Alavanca({ peca, formato, posicao, porTras, w }: Props) {
   const posicionar = useLoja((s) => s.posicionar)
   const total = peca.posicoes.length
-  const passo = formato === 'lamina' ? Math.min(PASSO.lamina, (w - 110) / Math.max(1, total - 1)) : PASSO[formato]
+  const lamina = formato === 'lamina' || formato === 'super'
+  const toggle = formato === 'toggle' || formato === 'mini'
+  const passo = lamina ? Math.min(PASSO.lamina, (w - 110) / Math.max(1, total - 1)) : PASSO[formato]
   const vertical = formato === 'push-pull'
+  /** Só duas posições: um clique basta. */
+  const alterna = vertical || formato === 'mini'
   // Curso contínuo, de 0 (posição 1) a total - 1.
   const [solta, setSolta] = useState<number | null>(null)
   const pega = useRef<{ ponteiro: number; curso: number; moveu: boolean } | null>(null)
@@ -49,8 +53,8 @@ export function Alavanca({ peca, formato, posicao, porTras, w }: Props) {
     mudar(Math.round(novo) + 1)
   }
   const aoSoltar = () => {
-    // Um clique, sem arrastar, puxa ou abaixa o push-pull.
-    if (pega.current && !pega.current.moveu && vertical) mudar(posicao === total ? 1 : posicao + 1)
+    // Um clique, sem arrastar, puxa ou abaixa o push-pull e vira o mini toggle.
+    if (pega.current && !pega.current.moveu && alterna) mudar(posicao === total ? 1 : posicao + 1)
     pega.current = null
     setSolta(null)
   }
@@ -65,7 +69,7 @@ export function Alavanca({ peca, formato, posicao, porTras, w }: Props) {
     if (e.key === 'Home') alvo = 1
     else if (e.key === 'End') alvo = total
     else if (e.key in passos) alvo = posicao + passos[e.key]!
-    else if (vertical && (e.key === 'Enter' || e.key === ' ')) alvo = posicao === total ? 1 : posicao + 1
+    else if (alterna && (e.key === 'Enter' || e.key === ' ')) alvo = posicao === total ? 1 : posicao + 1
     if (alvo === null) return
     e.preventDefault()
     // Na bancada, as setas também moveriam a peça.
@@ -74,8 +78,8 @@ export function Alavanca({ peca, formato, posicao, porTras, w }: Props) {
   }
 
   return (
-    <>
-      {formato === 'lamina' && (
+    <g transform={formato === 'super' ? 'translate(0 75)' : undefined}>
+      {lamina && (
         <rect
           x={w / 2 - ((total - 1) / 2) * passo - 12}
           y={40}
@@ -85,7 +89,7 @@ export function Alavanca({ peca, formato, posicao, porTras, w }: Props) {
           className="fill-baquelite"
         />
       )}
-      {formato === 'toggle' && (
+      {toggle && (
         <>
           <rect x={w / 2 - 34} y={56} width={68} height={14} rx={2} className="fill-metal stroke-baquelite" strokeWidth={1.5} />
           <ellipse cx={w / 2} cy={56} rx={22} ry={8} className="fill-chapa stroke-baquelite" strokeWidth={1.5} />
@@ -109,14 +113,14 @@ export function Alavanca({ peca, formato, posicao, porTras, w }: Props) {
         onLostPointerCapture={aoSoltar}
         onKeyDown={aoTeclar}
       >
-        {formato === 'lamina' && (
+        {lamina && (
           <g transform={`translate(${w / 2 + desvio} 0)`}>
             <rect x={-18} y={20} width={36} height={50} fill="transparent" />
             <rect x={-12} y={25} width={24} height={40} rx={8} className="fill-marfim stroke-baquelite" strokeWidth={2} />
             <path d="M-5 35V55M0 35V55M5 35V55" className="stroke-baquelite" />
           </g>
         )}
-        {formato === 'toggle' && (
+        {toggle && (
           <g transform={`rotate(${desvio} ${w / 2} 58)`}>
             <rect x={w / 2 - 16} y={16} width={32} height={42} fill="transparent" />
             <path
@@ -124,7 +128,12 @@ export function Alavanca({ peca, formato, posicao, porTras, w }: Props) {
               className="fill-metal stroke-baquelite"
               strokeWidth={1.5}
             />
-            <rect x={w / 2 - 8} y={20} width={16} height={22} rx={7} className="fill-marfim stroke-baquelite" strokeWidth={2} />
+            {formato === 'toggle' ? (
+              <rect x={w / 2 - 8} y={20} width={16} height={22} rx={7} className="fill-marfim stroke-baquelite" strokeWidth={2} />
+            ) : (
+              // Bastão de metal, sem capa.
+              <rect x={w / 2 - 5.5} y={21} width={11} height={22} rx={5.5} className="fill-metal stroke-baquelite" strokeWidth={1.5} />
+            )}
           </g>
         )}
         {formato === 'push-pull' && (
@@ -147,6 +156,6 @@ export function Alavanca({ peca, formato, posicao, porTras, w }: Props) {
           {posicao === 1 ? 'abaixado' : 'puxado'}
         </text>
       )}
-    </>
+    </g>
   )
 }
